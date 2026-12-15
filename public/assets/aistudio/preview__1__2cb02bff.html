@@ -1,0 +1,1299 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080d19">
+  <meta name="description" content="Books2Games Ink Engineering HQ — technology development, Linux gaming, emulation, compute infrastructure and engineering research.">
+  <title>Books2Games Ink | Engineering HQ</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg: #080d19;
+      --surface: #101a2c;
+      --surface2: #142139;
+      --border: rgba(148, 170, 210, .15);
+      --text: #eef3ff;
+      --muted: #94a4bf;
+      --blue: #55a5ff;
+      --cyan: #4de0d0;
+      --purple: #a58aff;
+      --green: #64dca0;
+      --amber: #f5c56b;
+      --radius: 18px;
+      --max: 1180px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 90px;
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 15% 0%, rgba(57, 105, 190, .18), transparent 38%),
+        radial-gradient(ellipse at 90% 20%, rgba(123, 76, 200, .12), transparent 35%),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, sans-serif;
+      line-height: 1.65;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; }
+
+    .container {
+      width: min(var(--max), calc(100% - 40px));
+      margin: auto;
+    }
+
+    .mono, .eyebrow, .status, .terminal-label {
+      font-family: "DM Mono", monospace;
+    }
+
+    .eyebrow {
+      color: var(--cyan);
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    .muted { color: var(--muted); }
+
+    /* Navigation */
+
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(8, 13, 25, .88);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      min-height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 25px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 800;
+      letter-spacing: -.5px;
+    }
+
+    .brand-mark {
+      width: 39px;
+      height: 39px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      color: white;
+      font-weight: 800;
+      background: linear-gradient(135deg, #347ef1, #9367e9);
+      box-shadow: 0 5px 25px rgba(83, 120, 255, .3);
+    }
+
+    .brand small {
+      display: block;
+      font-size: 10px;
+      color: var(--muted);
+      font-weight: 500;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 23px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .nav-links a:hover { color: white; }
+
+    .nav-cta {
+      color: white !important;
+      padding: 10px 15px;
+      border: 1px solid rgba(85, 165, 255, .45);
+      border-radius: 9px;
+      background: rgba(85, 165, 255, .1);
+    }
+
+    .menu-toggle {
+      display: none;
+      color: white;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+
+    /* Hero */
+
+    .hero {
+      padding: 105px 0 80px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap: 55px;
+      align-items: center;
+    }
+
+    h1 {
+      font-size: clamp(43px, 6.2vw, 76px);
+      line-height: 1.03;
+      letter-spacing: -4px;
+      margin: 0 0 25px;
+    }
+
+    .gradient-text {
+      background: linear-gradient(100deg, #68b7ff, #9b8aff 55%, #53e1d3);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-copy {
+      color: var(--muted);
+      font-size: 16px;
+      max-width: 620px;
+      margin-bottom: 30px;
+    }
+
+    .button-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 13px 19px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 13px;
+      transition: .2s;
+    }
+
+    .btn:hover { transform: translateY(-2px); }
+
+    .btn-primary {
+      color: white;
+      background: linear-gradient(110deg, #347ef1, #805ee8);
+      box-shadow: 0 8px 30px rgba(76, 104, 235, .23);
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: rgba(255,255,255,.025);
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 22px;
+      margin-top: 33px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .hero-meta span::before {
+      content: "●";
+      color: var(--cyan);
+      margin-right: 8px;
+    }
+
+    /* Terminal */
+
+    .terminal {
+      border: 1px solid rgba(112, 150, 220, .24);
+      background: linear-gradient(145deg, rgba(19, 32, 54, .98), rgba(10, 17, 31, .98));
+      border-radius: 17px;
+      overflow: hidden;
+      box-shadow: 0 25px 80px rgba(0,0,0,.35);
+    }
+
+    .terminal-top {
+      height: 44px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 15px;
+    }
+
+    .dot {
+      height: 9px;
+      width: 9px;
+      border-radius: 50%;
+      background: #71819a;
+    }
+
+    .dot:nth-child(1) { background: #fa7777; }
+    .dot:nth-child(2) { background: #efc56d; }
+    .dot:nth-child(3) { background: #61dba1; }
+
+    .terminal-label {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .terminal-body {
+      padding: 23px;
+      font-family: "DM Mono", monospace;
+      font-size: 12px;
+      min-height: 310px;
+    }
+
+    .terminal-line { margin: 10px 0; color: #aebdd5; }
+    .terminal-line .prompt { color: var(--cyan); }
+    .terminal-line .success { color: var(--green); }
+    .terminal-line .warning { color: var(--amber); }
+    .terminal-line .blue { color: var(--blue); }
+
+    /* Sections */
+
+    .section {
+      padding: 83px 0;
+      border-top: 1px solid rgba(148,170,210,.08);
+    }
+
+    .section-heading {
+      max-width: 720px;
+      margin-bottom: 36px;
+    }
+
+    h2 {
+      font-size: clamp(29px, 4vw, 43px);
+      line-height: 1.15;
+      letter-spacing: -1.7px;
+      margin: 0 0 14px;
+    }
+
+    .section-heading p {
+      color: var(--muted);
+      margin: 0;
+      font-size: 14px;
+    }
+
+    /* Cards */
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 17px;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      background: linear-gradient(145deg, rgba(19, 31, 51, .9), rgba(12, 20, 35, .94));
+      border-radius: var(--radius);
+      padding: 23px;
+      min-width: 0;
+      transition: .2s;
+    }
+
+    .card:hover {
+      border-color: rgba(85,165,255,.4);
+      transform: translateY(-3px);
+    }
+
+    .card-icon {
+      width: 43px;
+      height: 43px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: rgba(85,165,255,.12);
+      color: var(--blue);
+      font-size: 20px;
+      margin-bottom: 18px;
+    }
+
+    .card h3 {
+      margin: 0 0 9px;
+      font-size: 17px;
+      letter-spacing: -.4px;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .card-link {
+      display: inline-block;
+      margin-top: 17px;
+      color: var(--cyan);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* Status labels */
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 10px;
+      padding: 6px 9px;
+      border: 1px solid var(--border);
+      border-radius: 30px;
+      margin-bottom: 15px;
+      color: var(--muted);
+    }
+
+    .status::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .status-active { color: var(--green); }
+    .status-research { color: var(--amber); }
+    .status-planned { color: var(--blue); }
+    .status-prototype { color: var(--purple); }
+
+    /* Dashboard */
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    .metric {
+      padding: 21px;
+      border: 1px solid var(--border);
+      background: rgba(16,26,44,.8);
+      border-radius: 15px;
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .metric-value {
+      font-size: 27px;
+      font-weight: 800;
+      margin: 8px 0 3px;
+      letter-spacing: -1px;
+    }
+
+    .metric-note {
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    /* Architecture */
+
+    .architecture {
+      padding: 30px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: rgba(13,22,39,.8);
+    }
+
+    .arch-layer {
+      text-align: center;
+      padding: 17px;
+      border: 1px solid rgba(85,165,255,.25);
+      background: rgba(85,165,255,.06);
+      border-radius: 12px;
+      margin-bottom: 10px;
+    }
+
+    .arch-layer strong {
+      display: block;
+      font-size: 13px;
+    }
+
+    .arch-layer span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      margin-top: 4px;
+    }
+
+    .arch-arrow {
+      text-align: center;
+      color: var(--cyan);
+      font-size: 18px;
+      margin: 2px 0 8px;
+    }
+
+    .arch-columns {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    /* Milestones */
+
+    .timeline {
+      position: relative;
+      padding-left: 27px;
+      border-left: 1px solid rgba(85,165,255,.35);
+      margin-left: 8px;
+    }
+
+    .milestone {
+      position: relative;
+      padding: 0 0 30px 15px;
+    }
+
+    .milestone::before {
+      content: "";
+      position: absolute;
+      left: -33px;
+      top: 5px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--blue);
+      box-shadow: 0 0 15px rgba(85,165,255,.6);
+    }
+
+    .milestone h3 {
+      font-size: 15px;
+      margin: 0 0 7px;
+    }
+
+    .milestone p {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .milestone-date {
+      color: var(--cyan);
+      font: 10px "DM Mono", monospace;
+      margin-bottom: 6px;
+    }
+
+    /* Documentation */
+
+    .doc-card {
+      display: flex;
+      flex-direction: column;
+      min-height: 230px;
+    }
+
+    .doc-card .card-link { margin-top: auto; padding-top: 18px; }
+
+    .doc-card .card-icon { flex-shrink: 0; }
+
+    .doc-note {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 20px;
+    }
+
+    /* Release */
+
+    .release-panel {
+      border: 1px solid rgba(85,165,255,.25);
+      background:
+        radial-gradient(circle at 90% 10%, rgba(130,95,230,.16), transparent 40%),
+        linear-gradient(130deg, #12223b, #101729);
+      padding: 35px;
+      border-radius: 20px;
+    }
+
+    .release-panel h3 {
+      font-size: 24px;
+      margin: 0 0 10px;
+    }
+
+    .release-panel p {
+      color: var(--muted);
+      font-size: 13px;
+      max-width: 720px;
+    }
+
+    /* Transparency */
+
+    .principles {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .principle {
+      display: flex;
+      gap: 13px;
+      padding: 17px;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      background: rgba(16,26,44,.6);
+    }
+
+    .principle-icon {
+      color: var(--cyan);
+      font-size: 18px;
+    }
+
+    .principle strong {
+      display: block;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    .principle span {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    /* Footer */
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 17px;
+    }
+
+    .footer-links a:hover { color: white; }
+
+    /* Responsive */
+
+    @media (max-width: 900px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: repeat(2, 1fr); }
+      .dashboard { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { gap: 13px; }
+    }
+
+    @media (max-width: 650px) {
+      .container { width: min(100% - 30px, var(--max)); }
+      .hero { padding: 75px 0 55px; }
+      h1 { letter-spacing: -2.5px; }
+      .section { padding: 62px 0; }
+
+      .menu-toggle { display: block; }
+
+      .nav-links {
+        display: none;
+        position: absolute;
+        top: 76px;
+        left: 0;
+        right: 0;
+        padding: 20px;
+        flex-direction: column;
+        align-items: stretch;
+        background: #0c1424;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .nav-links.open { display: flex; }
+      .nav-links a { padding: 8px; }
+      .grid { grid-template-columns: 1fr; }
+      .dashboard { grid-template-columns: repeat(2, 1fr); }
+      .arch-columns { grid-template-columns: 1fr; }
+      .principles { grid-template-columns: 1fr; }
+      .architecture { padding: 17px; }
+      .release-panel { padding: 24px; }
+      .terminal-body { font-size: 10px; padding: 16px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- NAVIGATION -->
+  <header class="navbar">
+    <div class="container nav-inner">
+
+      <a href="#home" class="brand">
+        <span class="brand-mark">B2G</span>
+        <span>
+          Books2Games Ink
+          <small>Engineering Headquarters</small>
+        </span>
+      </a>
+
+      <button class="menu-toggle" id="menuToggle"
+        aria-label="Toggle navigation" aria-expanded="false">
+        ☰
+      </button>
+
+      <nav class="nav-links" id="navLinks">
+        <a href="#dashboard">Dashboard</a>
+        <a href="#ecosystem">Ecosystem</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#milestones">Milestones</a>
+        <a href="#documentation">Library</a>
+        <a href="#releases" class="nav-cta">Releases</a>
+      </nav>
+
+    </div>
+  </header>
+
+
+  <main>
+
+    <!-- HERO -->
+    <section class="hero" id="home">
+      <div class="container hero-grid">
+
+        <div>
+          <div class="eyebrow">Independent Technology Development</div>
+
+          <h1>
+            Engineering the
+            <span class="gradient-text">next generation</span>
+            of digital experiences.
+          </h1>
+
+          <p class="hero-copy">
+            Books2Games Ink is developing an interconnected technology
+            ecosystem focused on Linux gaming, operating systems,
+            emulation, compute infrastructure, multiplayer experiences
+            and experimental digital platforms.
+          </p>
+
+          <div class="button-row">
+            <a href="#ecosystem" class="btn btn-primary">
+              Explore the Ecosystem →
+            </a>
+            <a href="#documentation" class="btn btn-secondary">
+              Engineering Library
+            </a>
+          </div>
+
+          <div class="hero-meta">
+            <span>Engineering-led development</span>
+            <span>Documented progress</span>
+            <span>Transparent milestones</span>
+          </div>
+        </div>
+
+        <div class="terminal">
+          <div class="terminal-top">
+            <span class="dot"></span>
+            <span class="dot"></span>
+            <span class="dot"></span>
+            <span class="terminal-label">BOOKS2GAMES / SYSTEM OVERVIEW</span>
+          </div>
+
+          <div class="terminal-body">
+            <div class="terminal-line">
+              <span class="prompt">b2g@engineering:~$</span> initialize ecosystem
+            </div>
+            <div class="terminal-line success">[OK] Project workspace loaded</div>
+            <div class="terminal-line success">[OK] Documentation library linked</div>
+            <div class="terminal-line success">[OK] Architecture overview available</div>
+            <div class="terminal-line warning">[INFO] Multiple workstreams in development</div>
+            <div class="terminal-line warning">[INFO] Production release not yet announced</div>
+            <br>
+            <div class="terminal-line blue">ACTIVE WORKSTREAMS</div>
+            <div class="terminal-line">01 / BOOKS OS</div>
+            <div class="terminal-line">02 / BOOKS Engine</div>
+            <div class="terminal-line">03 / Gaming & Emulation</div>
+            <div class="terminal-line">04 / Play-Compute Research</div>
+            <div class="terminal-line">05 / Android USB Utility</div>
+            <br>
+            <div class="terminal-line success">Engineering HQ ready.</div>
+            <div class="terminal-line"><span class="prompt">b2g@engineering:~$</span> <span class="success">_</span></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- DASHBOARD -->
+    <section class="section" id="dashboard">
+      <div class="container">
+
+        <div class="section-heading">
+          <div class="eyebrow">Engineering overview</div>
+          <h2>Development dashboard.</h2>
+          <p>
+            A high-level view of the current project structure.
+            Status labels describe development stages, not commercial availability.
+          </p>
+        </div>
+
+        <div class="dashboard">
+
+          <div class="metric">
+            <div class="metric-label">Core workstreams</div>
+            <div class="metric-value">08</div>
+            <div class="metric-note">Defined project areas</div>
+          </div>
+
+          <div class="metric">
+            <div class="metric-label">Documentation</div>
+            <div class="metric-value">04</div>
+            <div class="metric-note">Linked engineering resources</div>
+          </div>
+
+          <div class="metric">
+            <div class="metric-label">BOOKS Engine</div>
+            <div class="metric-value">M0</div>
+            <div class="metric-note">Initial prototype milestone</div>
+          </div>
+
+          <div class="metric">
+            <div class="metric-label">Public releases</div>
+            <div class="metric-value">—</div>
+            <div class="metric-note">No production release announced</div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ECOSYSTEM -->
+    <section class="section" id="ecosystem">
+      <div class="container">
+
+        <div class="section-heading">
+          <div class="eyebrow">Product ecosystem</div>
+          <h2>One ecosystem. Multiple engineering disciplines.</h2>
+          <p>
+            The Books2Games Ink vision brings operating systems,
+            gaming software, compute services and experimental technology
+            into a connected development environment.
+          </p>
+        </div>
+
+        <div class="grid">
+
+          <article class="card">
+            <div class="card-icon">🐧</div>
+            <span class="status status-prototype">Design / Development</span>
+            <h3>BOOKS OS</h3>
+            <p>
+              A Linux-based operating system concept focused on gaming,
+              desktop usability, system customization and the Garuda
+              Linux ecosystem.
+            </p>
+            <a href="#documentation" class="card-link">View OS documentation →</a>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">⚙️</div>
+            <span class="status status-prototype">Prototype milestone</span>
+            <h3>BOOKS Engine</h3>
+            <p>
+              The foundational software engine workstream for shared
+              platform functionality, system services and future
+              gaming-related integrations.
+            </p>
+            <a href="#milestones" class="card-link">View milestone status →</a>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🎮</div>
+            <span class="status status-planned">Planned</span>
+            <h3>Gaming Center</h3>
+            <p>
+              A unified gaming environment intended to organize games,
+              launch workflows, user experiences and platform integrations.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🕹️</div>
+            <span class="status status-planned">Planned</span>
+            <h3>Emulation Platform</h3>
+            <p>
+              A multi-system emulation concept focused on organizing
+              supported emulators, game libraries, configurations
+              and user experiences.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">☁️</div>
+            <span class="status status-research">Research</span>
+            <h3>Play-Compute Infrastructure</h3>
+            <p>
+              Research into distributed compute, idle-resource utilization,
+              workload coordination and gaming-related compute services.
+            </p>
+            <a href="#documentation" class="card-link">Read compute roadmap →</a>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🏆</div>
+            <span class="status status-research">Research</span>
+            <h3>Multiplayer Skill Rewards</h3>
+            <p>
+              An experimental concept exploring multiplayer participation,
+              skill-based systems, reward mechanisms and verifiable activity.
+            </p>
+            <a href="#documentation" class="card-link">Read rewards roadmap →</a>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">📱</div>
+            <span class="status status-planned">Design / Planning</span>
+            <h3>Android USB Utility</h3>
+            <p>
+              An Android utility concept exploring USB-C and OTG workflows,
+              external storage access and bootable Linux media creation.
+              Hardware and Android permission limitations must be addressed.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">⛓️</div>
+            <span class="status status-research">Undecided</span>
+            <h3>Blockchain Research</h3>
+            <p>
+              An exploratory workstream evaluating whether blockchain
+              technology has a useful role in identity, verification,
+              rewards or platform infrastructure.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🧠</div>
+            <span class="status status-research">Research</span>
+            <h3>Compute Systems</h3>
+            <p>
+              Research into compute orchestration, workload isolation,
+              resource management, system performance and future
+              infrastructure requirements.
+            </p>
+          </article>
+
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ARCHITECTURE -->
+    <section class="section" id="architecture">
+      <div class="container">
+
+        <div class="section-heading">
+          <div class="eyebrow">System architecture</div>
+          <h2>A connected platform architecture.</h2>
+          <p>
+            This is a conceptual architecture showing how the major
+            workstreams could interact. It is not a claim that all
+            integrations have already been implemented.
+          </p>
+        </div>
+
+        <div class="architecture">
+
+          <div class="arch-layer">
+            <strong>USER EXPERIENCE LAYER</strong>
+            <span>Desktop interface · Gaming Center · Android utility · User workflows</span>
+          </div>
+
+          <div class="arch-arrow">↓</div>
+
+          <div class="arch-layer">
+            <strong>BOOKS PLATFORM SERVICES</strong>
+            <span>BOOKS Engine · Configuration · Application management · Shared services</span>
+          </div>
+
+          <div class="arch-arrow">↓</div>
+
+          <div class="arch-columns">
+            <div class="arch-layer">
+              <strong>GAMING SYSTEMS</strong>
+              <span>Game management · Emulation · Multiplayer</span>
+            </div>
+
+            <div class="arch-layer">
+              <strong>COMPUTE SYSTEMS</strong>
+              <span>Resource management · Workloads · Attestation research</span>
+            </div>
+
+            <div class="arch-layer">
+              <strong>PLATFORM SYSTEMS</strong>
+              <span>Linux base · Storage · Device integration</span>
+            </div>
+          </div>
+
+          <div class="arch-arrow">↓</div>
+
+          <div class="arch-layer">
+            <strong>INFRASTRUCTURE & SECURITY FOUNDATION</strong>
+            <span>Operating system · Permissions · Isolation · Monitoring · Data integrity</span>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+
+    <!-- MILESTONES -->
+    <section class="section" id="milestones">
+      <div class="container">
+
+        <div class="section-heading">
+          <div class="eyebrow">Project execution</div>
+          <h2>Milestones and engineering progress.</h2>
+          <p>
+            Development is tracked through defined stages.
+            A milestone is not considered complete merely because
+            a design or roadmap exists.
+          </p>
+        </div>
+
+        <div class="timeline">
+
+          <div class="milestone">
+            <div class="milestone-date">FOUNDATION / PROJECT DEFINITION</div>
+            <h3>Project architecture and technical planning</h3>
+            <p>
+              Initial workstreams, platform direction, system concepts
+              and engineering documentation have been established.
+            </p>
+          </div>
+
+          <div class="milestone">
+            <div class="milestone-date">BOOKS ENGINE / MILESTONE 0</div>
+            <h3>Initial engine prototype work</h3>
+            <p>
+              The supplied project benchmark reports 88 isolated local
+              unit tests passing. This is a limited test result and
+              does not establish full-system validation or production readiness.
+            </p>
+          </div>
+
+          <div class="milestone">
+            <div class="milestone-date">CURRENT DEVELOPMENT DIRECTION</div>
+            <h3>Architecture refinement and implementation planning</h3>
+            <p>
+              Continue defining module boundaries, API contracts,
+              integration requirements, testing strategy and implementation
+              priorities across the ecosystem.
+            </p>
+          </div>
+
+          <div class="milestone">
+            <div class="milestone-date">FUTURE MILESTONES</div>
+            <h3>Integration, validation and release preparation</h3>
+            <p>
+              Future work includes implementation, system testing,
+              security review, performance validation, documentation
+              and release readiness assessments.
+            </p>
+          </div>
+
+        </div>
+
+        <div style="margin-top:28px; display:flex; flex-wrap:wrap; gap:10px;">
+          <span class="status status-active">Verified limited test result</span>
+          <span class="status status-prototype">Prototype / development</span>
+          <span class="status status-research">Research / evaluation</span>
+          <span class="status status-planned">Planned work</span>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- ENGINEERING LIBRARY -->
+    <section class="section" id="documentation">
+      <div class="container">
+
+        <div class="section-heading">
+          <div class="eyebrow">Engineering library</div>
+          <h2>Documentation before marketing.</h2>
+          <p>
+            Access Books2Games Ink engineering documents,
+            system designs, development roadmaps and technical resources.
+            These documents provide the basis for project review and
+            continued implementation.
+          </p>
+        </div>
+
+        <div class="grid">
+
+          <article class="card doc-card">
+            <div class="card-icon">📘</div>
+            <span class="status status-prototype">System design</span>
+            <h3>Books OS Linux Design</h3>
+            <p>
+              Operating system design documentation covering the
+              Books OS project direction and its Linux foundation.
+            </p>
+            <a class="card-link"
+               href="https://docs.google.com/document/d/1yFFqeT8ytCJRZbH5UFL0D4Q4awHLI96yRCpKtuskLaY/edit?usp=drive_link"
+               target="_blank" rel="noopener noreferrer">
+              Open engineering document ↗
+            </a>
+          </article>
+
+          <article class="card doc-card">
+            <div class="card-icon">🧪</div>
+            <span class="status status-prototype">Milestone 0</span>
+            <h3>BOOKS OS Milestone 0</h3>
+            <p>
+              Initial milestone project package and associated
+              development resources.
+            </p>
+            <a class="card-link"
+               href="https://drive.google.com/file/d/1GgTFCFSclkBwf-0eRe03RWzv1WY1qpiI/view?usp=sharing"
+               target="_blank" rel="noopener noreferrer">
+              Open milestone package ↗
+            </a>
+          </article>
+
+          <article class="card doc-card">
+            <div class="card-icon">🎯</div>
+            <span class="status status-research">Roadmap</span>
+            <h3>Garuda Play-Compute & Multiplayer Skill Rewards</h3>
+            <p>
+              Roadmap document covering the Play-Compute and
+              multiplayer skill-rewards development direction.
+            </p>
+            <a class="card-link"
+               href="https://drive.google.com/file/d/1X8kAAmY7Svm_6RT_39rb7xvUFAYfa-w_/view?usp=sharing"
+               target="_blank" rel="noopener noreferrer">
+              Open roadmap ↗
+            </a>
+          </article>
+
+          <article class="card doc-card">
+            <div class="card-icon">📊</div>
+            <span class="status status-research">Benchmarks</span>
+            <h3>Idle-Compute Gaming Daemon Benchmarks</h3>
+            <p>
+              Technical benchmark documentation for the idle-compute
+              gaming daemon research workstream.
+            </p>
+            <a class="card-link"
+               href="https://drive.google.com/file/d/127i1FV9YUfdfl0sRh3ZDVlsQQUznABWz/view?usp=drive_link"
+               target="_blank" rel="noopener noreferrer">
+              Open benchmark document ↗
+            </a>
+          </article>
+
+        </div>
+
+        <p class="doc-note">
+          Documents are hosted externally on Google Drive.
+          Access depends on the sharing permissions configured for each file.
+        </p>
+
+      </div>
+    </section>
+
+
+    <!-- RELEASES -->
+    <section class="section" id="releases">
+      <div class="container">
+
+        <div class="section-heading">
+          <div class="eyebrow">Release center</div>
+          <h2>Built carefully. Released responsibly.</h2>
+          <p>
+            The release center will communicate verified software releases,
+            development updates and milestone announcements.
+          </p>
+        </div>
+
+        <div class="release-panel">
+
+          <span class="status status-research">Pre-release development</span>
+
+          <h3>No production release announced.</h3>
+
+          <p>
+            Books2Games Ink is presenting its current engineering direction,
+            documentation and development status. Project concepts,
+            prototypes, research and future plans are not being represented
+            as finished commercial products.
+          </p>
+
+          <p>
+            Release announcements will be added when builds are available
+            and the relevant validation and distribution requirements
+            have been met.
+          </p>
+
+          <a href="#documentation" class="btn btn-secondary">
+            Review available documentation →
+          </a>
+
+        </div>
+      </div>
+    </section>
+
+
+    <!-- TRANSPARENCY -->
+    <section class="section" id="transparency">
+      <div class="container">
+
+        <div class="section-heading">
+          <div class="eyebrow">Engineering principles</div>
+          <h2>Credibility through demonstrated progress.</h2>
+          <p>
+            The purpose of this headquarters is to make engineering
+            activity understandable, traceable and accountable.
+          </p>
+        </div>
+
+        <div class="principles">
+
+          <div class="principle">
+            <div class="principle-icon">✓</div>
+            <div>
+              <strong>Evidence-based progress</strong>
+              <span>Technical claims should be supported by documentation, tests or demonstrable results.</span>
+            </div>
+          </div>
+
+          <div class="principle">
+            <div class="principle-icon">◎</div>
+            <div>
+              <strong>Clear development status</strong>
+              <span>Design, research, prototypes and production releases are identified separately.</span>
+            </div>
+          </div>
+
+          <div class="principle">
+            <div class="principle-icon">⌘</div>
+            <div>
+              <strong>Modular engineering</strong>
+              <span>Systems should have clear responsibilities, interfaces and testable boundaries.</span>
+            </div>
+          </div>
+
+          <div class="principle">
+            <div class="principle-icon">◇</div>
+            <div>
+              <strong>Security and reliability</strong>
+              <span>Security, permissions, isolation and validation are part of the engineering process.</span>
+            </div>
+          </div>
+
+          <div class="principle">
+            <div class="principle-icon">↗</div>
+            <div>
+              <strong>Documented milestones</strong>
+              <span>Progress should be connected to project objectives and measurable acceptance criteria.</span>
+            </div>
+          </div>
+
+          <div class="principle">
+            <div class="principle-icon">∞</div>
+            <div>
+              <strong>Long-term ecosystem thinking</strong>
+              <span>Individual projects should support a coherent and maintainable technology ecosystem.</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="container footer-inner">
+
+      <div>
+        <strong style="color:var(--text)">Books2Games Ink</strong>
+        <div style="margin-top:5px">
+          Independent technology development and engineering.
+        </div>
+        <div style="margin-top:8px">
+          © <span id="year"></span> Books2Games Ink. All rights reserved.
+        </div>
+      </div>
+
+      <div class="footer-links">
+        <a href="#home">Home</a>
+        <a href="#ecosystem">Ecosystem</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#milestones">Milestones</a>
+        <a href="#documentation">Documentation</a>
+        <a href="#releases">Releases</a>
+      </div>
+
+    </div>
+  </footer>
+
+
+  <script>
+    // Mobile navigation
+    const menuToggle = document.getElementById("menuToggle");
+    const navLinks = document.getElementById("navLinks");
+
+    menuToggle.addEventListener("click", () => {
+      const isOpen = navLinks.classList.toggle("open");
+      menuToggle.setAttribute("aria-expanded", String(isOpen));
+      menuToggle.textContent = isOpen ? "✕" : "☰";
+    });
+
+    // Close menu after selecting a section
+    document.querySelectorAll("#navLinks a").forEach(link => {
+      link.addEventListener("click", () => {
+        navLinks.classList.remove("open");
+        menuToggle.setAttribute("aria-expanded", "false");
+        menuToggle.textContent = "☰";
+      });
+    });
+
+    // Automatic footer year
+    document.getElementById("year").textContent =
+      new Date().getFullYear();
+  </script>
+
+</body>
+</html>

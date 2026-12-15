@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Performance Benchmarks: Idle-Compute Gaming Daemon</title>
+<style>
+:root{--bg:#f3f5f2;--surface:#fff;--ink:#1b2a2f;--mute:#5b6b70;--line:#d5dcd8;--accent:#1f6f78;--pass:#2f7d4f;--fail:#b3372f;--warn:#a8690f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10191c;--surface:#172226;--ink:#e4ecea;--mute:#93a5a9;--line:#2a3a3f;--accent:#5cc0cb;--pass:#5fbf82;--fail:#e8776e;--warn:#e0a94f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10191c;--surface:#172226;--ink:#e4ecea;--mute:#93a5a9;--line:#2a3a3f;--accent:#5cc0cb;--pass:#5fbf82;--fail:#e8776e;--warn:#e0a94f;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 18px 80px}
+h1{font:600 2rem/1.15 "Iowan Old Style",Georgia,serif;margin:0 0 8px}
+.lede{color:var(--mute);max-width:62ch;margin:0 0 22px}
+.strip{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line);margin:6px 0 8px}
+.strip i{display:block;height:100%;transition:width .25s}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--mute);font-size:.9rem;margin-bottom:18px}
+.legend b{color:var(--ink)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.tabs button,.actions button{font:inherit;font-size:.9rem;padding:6px 12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;cursor:pointer}
+.tabs button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h2{font:600 1.2rem/1.3 "Iowan Old Style",Georgia,serif;margin:28px 0 4px}
+.phasenote{color:var(--mute);font-size:.9rem;margin:0 0 10px}
+.row{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:6px;padding:12px 14px;margin-bottom:10px}
+.row[data-s="pass"]{border-left-color:var(--pass)}.row[data-s="fail"]{border-left-color:var(--fail)}.row[data-s="run"]{border-left-color:var(--warn)}
+.row h3{margin:0 0 2px;font-size:1rem}
+.target{color:var(--accent);font-weight:600;font-size:.92rem}
+.row p{margin:4px 0;font-size:.9rem;color:var(--mute)}
+.row p b{color:var(--ink);font-weight:600}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ctl select,.ctl input{font:inherit;font-size:.9rem;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.ctl input{flex:1;min-width:140px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:26px}
+pre{overflow-x:auto;background:var(--surface);border:1px solid var(--line);padding:12px;border-radius:6px;font-size:.82rem}
+.env{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin-bottom:18px;font-size:.9rem}
+.env label{display:block;color:var(--mute);margin-top:6px}
+.env input{width:100%;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>Performance benchmarks for the idle-compute gaming daemon</h1>
+<p class="lede">The project's promise is that background work never costs a gamer a frame. These benchmarks follow your roadmap phases, so each one can gate that phase's exit criteria. Targets are starting points: change them once you have a baseline on your own hardware.</p>
+
+<div class="strip" id="strip" role="img" aria-label="Benchmark progress"></div>
+<div class="legend" id="legend"></div>
+
+<div class="env">
+<b>Test rig</b> (record this so results stay comparable)
+<label>CPU / GPU / RAM / kernel<input id="rig" placeholder="e.g. Ryzen 7 5800X, RTX 3070, 32 GB, linux-zen"></label>
+<label>Baseline games and resolution<input id="games" placeholder="e.g. Cyberpunk 2077 1440p, a PCSX2 title, an idle desktop"></label>
+</div>
+
+<div class="tabs" id="tabs"></div>
+<div id="list"></div>
+
+<h2>Method that applies to every frame-time test</h2>
+<p class="phasenote">Run each scenario at least 5 times per condition and compare medians. A single run is noise.</p>
+<pre>Conditions:  A) game only (baseline)
+             B) game + daemon installed, worker paused
+             C) game + daemon, worker forced running (worst case)
+Capture:     MangoHud frametime log (5 min per run, same save/scene)
+Compare:     average FPS, 1% low, 0.1% low, p99 frametime
+Control:     same power profile, fans, ambient temp, background apps</pre>
+
+<div class="actions">
+<button id="copy">Copy results summary</button>
+<button id="reset">Reset all</button>
+</div>
+<p class="phasenote" id="msg" role="status"></p>
+</main>
+<script>
+const PHASES={
+1:"Phase 1: Game-aware resource arbiter",
+2:"Phase 2: Compute worker integration",
+3:"Phase 3: Disc detection",
+4:"Phase 4: Session and skill metering",
+6:"Phase 6: Attestation and signing",
+7:"Phase 7: Settlement service",
+8:"Phase 8: Hardening and release"};
+const B=[
+[1,"pause","Pause latency after game launch","p95 ≤ 1,000 ms, p99 ≤ 1,500 ms","Launch a test game binary 50 times; compare the launch timestamp to the SIGSTOP or cgroup freeze timestamp (CLOCK_MONOTONIC in the journal).","Roadmap exit criterion; the pause window is when the game stutters."],
+[1,"resume","Resume delay after game exit","Resumes in 5 to 30 s (configurable), never during a launcher splash","Exit the game, then time the paused to resuming transition. Confirm the hysteresis holds when the game restarts within the delay.","Prevents flapping between paused and running."],
+[1,"flap","State flapping under steady load","≤ 1 transition per minute at a constant load","Hold a synthetic game load near each threshold for 30 minutes and count state changes.","Tests the hysteresis from your state machine."],
+[1,"orphans","Orphan processes after a crash","0 orphans in 100 of 100 kill -9 runs","Kill the arbiter at random states (including paused) and check that no worker survives, frozen or running.","Roadmap exit criterion."],
+[1,"overhead","Arbiter idle overhead","≤ 0.5% of one core, ≤ 50 MB RSS","Sample with pidstat and /proc over 1 hour of idle desktop and 1 hour of gameplay.","The watcher must cost almost nothing."],
+[2,"frametime","Frame-time impact, worker paused","Avg FPS within 1%, 1% low within 2%, p99 frametime within 3% of baseline","Condition B against condition A, in at least 3 games including one emulator.","Even a paused worker can hurt, as the roadmap warns."],
+[2,"frametime-run","Frame-time impact, worker running (worst case)","Documented, no target; must pause before it matters","Condition C, to know how much damage a pause-latency miss would do.","Sets how strict the pause target needs to be."],
+[2,"vram","VRAM and memory held while paused","≤ 50 MB extra VRAM, 0 extra GPU clocks","Read nvidia-smi or the amdgpu sysfs counters in paused versus baseline states.","A paused process can still hold VRAM."],
+[2,"thermal","Thermal recovery after pause","CPU and GPU return within 3 °C of baseline in 60 s","Run the worker flat out for 10 minutes, launch a game, and log temperatures.","Thermal spikes cause throttling mid-game."],
+[2,"soak","24-hour soak with real gameplay","0 unrecovered crashes, RSS growth < 5%, no frame-time regression","Run the full daemon for 24 hours with scripted game sessions.","Roadmap exit criterion."],
+[3,"disc-detect","Disc detection latency","Label and descriptor read < 3 s after insert","Insert 10 different discs and time udev event to identified.","Must not block on slow media."],
+[3,"disc-timeout","Bad media handling","Every read honors its timeout; 0 hangs, 0 CPU spin","Test scratched discs, empty trays, and a missing drive for 1 hour each.","Roadmap treats these as normal cases."],
+[4,"eventlog","Event log throughput","≥ 1,000 events/s sustained, < 1% CPU","Replay a synthetic multiplayer session at 10x real speed.","Metering must not add load during play."],
+[4,"guards","Anti-spike and replay rejection","100% of injected spikes, zero or negative deltas, and replayed nonces rejected","Inject 10,000 malformed events and count accepted ones.","Correctness benchmark, not speed."],
+[6,"sign","Signing and verification cost","Sign p99 < 5 ms, verify p99 < 5 ms, 0 key reads from disk per event","Microbenchmark 100,000 signatures with the key from the OS secret store.","Signing must not stall the event path."],
+[7,"settle","Settlement validation throughput","≥ 500 attestations/s on one core, caps enforced 100%","Load test the server with valid, replayed, and over-cap submissions.","Caps are only useful if they hold under load."],
+[8,"fuzz","Parser fuzzing","0 crashes or hangs in 1 hour per parser","Fuzz disc descriptors and RPC responses with AFL++ or cargo-fuzz.","Roadmap hardening step."]
+];
+let st={};try{st=JSON.parse(localStorage.getItem("bm")||"{}")}catch(e){}
+let filter="all";
+const save=()=>{try{localStorage.setItem("bm",JSON.stringify(st))}catch(e){}};
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const S={todo:"Not run",run:"Running",pass:"Pass",fail:"Fail"};
+function render(){
+ const el=document.getElementById("list");let html="",last=0;
+ for(const[p,id,name,target,how,why] of B){
+  if(filter!=="all"&&String(p)!==filter)continue;
+  if(p!==last){html+=`<h2>${esc(PHASES[p])}</h2>`;last=p}
+  const r=st[id]||{s:"todo",v:""};
+  html+=`<div class="row" data-s="${r.s}"><h3>${esc(name)}</h3><div class="target">Target: ${esc(target)}</div><p><b>How:</b> ${esc(how)}</p><p><b>Why:</b> ${esc(why)}</p><div class="ctl"><select data-id="${id}" aria-label="Status for ${esc(name)}">${Object.entries(S).map(([k,v])=>`<option value="${k}"${k===r.s?" selected":""}>${v}</option>`).join("")}</select><input data-id="${id}" value="${esc(r.v||"")}" placeholder="Measured result" aria-label="Measured result for ${esc(name)}"></div></div>`;
+ }
+ el.innerHTML=html;
+ el.querySelectorAll("select").forEach(x=>x.onchange=e=>{(st[x.dataset.id]=st[x.dataset.id]||{}).s=x.value;save();render()});
+ el.querySelectorAll("input").forEach(x=>x.oninput=e=>{(st[x.dataset.id]=st[x.dataset.id]||{s:"todo"}).v=x.value;save()});
+ progress();
+}
+function counts(){const c={todo:0,run:0,pass:0,fail:0};B.forEach(b=>c[(st[b[1]]||{}).s||"todo"]++);return c}
+function progress(){
+ const c=counts(),n=B.length;
+ const col={pass:"var(--pass)",fail:"var(--fail)",run:"var(--warn)"};
+ document.getElementById("strip").innerHTML=["pass","fail","run"].map(k=>`<i style="width:${c[k]/n*100}%;background:${col[k]}"></i>`).join("");
+ document.getElementById("legend").innerHTML=`<span><b>${c.pass}</b> pass</span><span><b>${c.fail}</b> fail</span><span><b>${c.run}</b> running</span><span><b>${c.todo}</b> not run, of ${n}</span>`;
+}
+function tabs(){
+ const t=document.getElementById("tabs");
+ t.innerHTML=[["all","All"],...Object.keys(PHASES).map(k=>[k,"Phase "+k])].map(([k,l])=>`<button aria-pressed="${filter===k}" data-f="${k}">${l}</button>`).join("");
+ t.querySelectorAll("button").forEach(b=>b.onclick=()=>{filter=b.dataset.f;tabs();render()});
+}
+document.getElementById("copy").onclick=async()=>{
+ const rig=document.getElementById("rig").value,g=document.getElementById("games").value;
+ let o=`Benchmark results\nRig: ${rig}\nGames: ${g}\n\n`;
+ B.forEach(b=>{const r=st[b[1]]||{};o+=`[${S[r.s||"todo"]}] ${b[2]}: ${r.v||"-"} (target ${b[3]})\n`});
+ const m=document.getElementById("msg");
+ try{await navigator.clipboard.writeText(o);m.textContent="Results summary copied."}catch(e){m.textContent="Copy was blocked. Select the page text instead."}
+};
+document.getElementById("reset").onclick=()=>{if(confirm("Clear all results?")){st={};save();render()}};
+["rig","games"].forEach(id=>{const i=document.getElementById(id);try{i.value=localStorage.getItem(id)||""}catch(e){}i.oninput=()=>{try{localStorage.setItem(id,i.value)}catch(e){}}});
+tabs();render();
+</script>
+</body>
+</html>

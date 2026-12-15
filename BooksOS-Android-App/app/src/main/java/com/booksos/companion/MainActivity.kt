@@ -1,0 +1,277 @@
+package com.booksos.companion
+
+import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.StatFs
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+
+private const val BOOKSOS_WEB_URL = "https://ais-pre-ic5pr5oiqwqbfojkoh2inw-798975515134.us-west2.run.app"
+
+data class DeviceTelemetry(
+    val model: String,
+    val androidVersion: String,
+    val ramUsedMb: Long,
+    val ramTotalMb: Long,
+    val storageFreeGb: Long,
+    val batteryPercent: Int,
+    val isCharging: Boolean,
+)
+
+data class InstalledAppItem(
+    val label: String,
+    val packageName: String,
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            BooksOSCompanionRoot()
+        }
+    }
+}
+
+@Composable
+fun BooksOSCompanionRoot() {
+    val context = LocalContext.current
+    var activeTab by remember { mutableStateOf("launcher") }
+    val telemetry = remember { readDeviceTelemetry(context) }
+    val installedApps = remember { loadInstalledApps(context) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF070C18))
+            .systemBarsPadding()
+    ) {
+        // Header Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0C1528))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "BOOKS OS",
+                    color = Color(0xFFEEF3FF),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${telemetry.model} · Android ${telemetry.androidVersion}",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TabChip("Launcher", activeTab == "launcher") { activeTab = "launcher" }
+                TabChip("Workspace", activeTab == "workspace") { activeTab = "workspace" }
+            }
+        }
+
+        if (activeTab == "launcher") {
+            LauncherDashboard(
+                telemetry = telemetry,
+                apps = installedApps,
+                onLaunchApp = { pkg ->
+                    context.packageManager.getLaunchIntentForPackage(pkg)?.let { intent ->
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                    }
+                }
+            )
+        } else {
+            BooksOSWebWorkspace(url = BOOKSOS_WEB_URL)
+        }
+    }
+}
+
+@Composable
+private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) Color(0xFF2563EB) else Color(0xFF16213B),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+        )
+    }
+}
+
+@Composable
+private fun LauncherDashboard(
+    telemetry: DeviceTelemetry,
+    apps: List<InstalledAppItem>,
+    onLaunchApp: (String) -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+    val filtered = remember(search, apps) {
+        if (search.isBlank()) apps
+        else apps.filter { it.label.contains(search, ignoreCase = true) }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Real Read-Only Android Device Telemetry Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0E172E), RoundedCornerShape(16.dp))
+                .border(1.dp, Color(0xFF1E3A8A), RoundedCornerShape(16.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("Device Telemetry", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "RAM: ${telemetry.ramUsedMb} / ${telemetry.ramTotalMb} MB · Free Storage: ${telemetry.storageFreeGb} GB",
+                color = Color(0xFFE2E8F0),
+                fontSize = 13.sp
+            )
+            Text(
+                text = "Battery: ${telemetry.batteryPercent}% ${if (telemetry.isCharging) "(Charging)" else "(Discharging)"}",
+                color = Color(0xFF94A3B8),
+                fontSize = 12.sp
+            )
+        }
+
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            placeholder = { Text("Search installed Android apps...", color = Color(0xFF64748B), fontSize = 13.sp) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedBorderColor = Color(0xFF3B82F6),
+                unfocusedBorderColor = Color(0xFF334155)
+            )
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(filtered, key = { it.packageName }) { app ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF0E172E), RoundedCornerShape(12.dp))
+                        .clickable { onLaunchApp(app.packageName) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(app.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(app.packageName, color = Color(0xFF64748B), fontSize = 11.sp)
+                    }
+                    Text("Open", color = Color(0xFF60A5FA), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun BooksOSWebWorkspace(url: String) {
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { context ->
+            WebView(context).apply {
+                webViewClient = WebViewClient()
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.cacheMode = WebSettings.LOAD_DEFAULT
+                loadUrl(url)
+            }
+        }
+    )
+}
+
+private fun readDeviceTelemetry(context: Context): DeviceTelemetry {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    val memInfo = ActivityManager.MemoryInfo()
+    am.getMemoryInfo(memInfo)
+    val totalMb = memInfo.totalMem / (1024L * 1024L)
+    val availMb = memInfo.availMem / (1024L * 1024L)
+
+    val stat = StatFs(Environment.getDataDirectory().path)
+    val freeGb = (stat.availableBlocksLong * stat.blockSizeLong) / (1024L * 1024L * 1024L)
+
+    val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+    val pct = if (level >= 0 && scale > 0) (level * 100) / scale else 0
+    val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+    val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+
+    return DeviceTelemetry(
+        model = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+        androidVersion = Build.VERSION.RELEASE ?: "15",
+        ramUsedMb = (totalMb - availMb).coerceAtLeast(0L),
+        ramTotalMb = totalMb,
+        storageFreeGb = freeGb,
+        batteryPercent = pct,
+        isCharging = charging
+    )
+}
+
+private fun loadInstalledApps(context: Context): List<InstalledAppItem> {
+    val pm = context.packageManager
+    val intent = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_LAUNCHER)
+    }
+    return pm.queryIntentActivities(intent, 0)
+        .map { info ->
+            InstalledAppItem(
+                label = info.loadLabel(pm).toString(),
+                packageName = info.activityInfo.packageName
+            )
+        }
+        .filter { it.packageName != context.packageName }
+        .distinctBy { it.packageName }
+        .sortedBy { it.label.lowercase() }
+}

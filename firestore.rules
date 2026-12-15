@@ -1,0 +1,209 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'interfaceMode', 'activeWorkspace', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'interfaceMode', 'activeWorkspace', 'wallpaperId', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.interfaceMode in ['desktop', 'gaming', 'reading', 'productivity']
+        && data.activeWorkspace is int && data.activeWorkspace >= 1 && data.activeWorkspace <= 3
+        && (!('wallpaperId' in data) || (data.wallpaperId is string && data.wallpaperId.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEnginePolicy(data, userId) {
+      return data.keys().hasAll(['ownerId', 'gamingPercent', 'miningPercent', 'performanceProfile', 'thermalLimitC', 'batteryGuardMin', 'computeAuthorized', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'gamingPercent', 'miningPercent', 'performanceProfile', 'thermalLimitC', 'batteryGuardMin', 'computeAuthorized', 'updatedAt'])
+        && data.ownerId == userId
+        && data.gamingPercent is int && data.gamingPercent >= 0 && data.gamingPercent <= 100
+        && data.miningPercent is int && data.miningPercent >= 0 && data.miningPercent <= 100
+        && (data.gamingPercent + data.miningPercent) == 100
+        && data.performanceProfile in ['gaming', 'balanced', 'power_saver', 'custom']
+        && data.thermalLimitC is int && data.thermalLimitC >= 60 && data.thermalLimitC <= 95
+        && data.batteryGuardMin is int && data.batteryGuardMin >= 10 && data.batteryGuardMin <= 80
+        && data.computeAuthorized is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'author', 'category', 'progress', 'totalPages', 'isFavorite', 'content', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'author', 'category', 'progress', 'totalPages', 'isFavorite', 'content', 'bookmarks', 'updatedAt'])
+        && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 120
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.progress is int && data.progress >= 0 && data.progress <= 100
+        && data.totalPages is int && data.totalPages >= 1 && data.totalPages <= 10000
+        && data.isFavorite is bool
+        && data.content is string && data.content.size() <= 60000
+        && (!('bookmarks' in data) || (data.bookmarks is list && data.bookmarks.size() <= 50 && (data.bookmarks.size() == 0 || data.bookmarks[0] is int)))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNoteItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'content', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'content', 'projectId', 'updatedAt'])
+        && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.content is string && data.content.size() <= 40000
+        && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'status', 'priority', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'status', 'priority', 'projectId', 'updatedAt'])
+        && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.status in ['todo', 'in_progress', 'done']
+        && data.priority in ['low', 'medium', 'high']
+        && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSnapshot(data, userId) {
+      return data.keys().hasAll(['ownerId', 'label', 'triggerType', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'label', 'triggerType', 'summary', 'createdAt'])
+        && data.ownerId == userId
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.triggerType in ['manual', 'pre_update', 'policy_change']
+        && data.summary is string && data.summary.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAiMessage(data, userId) {
+      return data.keys().hasAll(['ownerId', 'role', 'text', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'text', 'model', 'createdAt'])
+        && data.ownerId == userId
+        && data.role in ['user', 'assistant']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 20000
+        && (!('model' in data) || (data.model is string && data.model.size() <= 64))
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId) && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'interfaceMode', 'activeWorkspace', 'wallpaperId', 'updatedAt']);
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      match /enginePolicy/{policyId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(policyId) && isOwner(userId);
+        allow create: if isValidId(policyId) && isVerifiedOwner(userId)
+          && isValidEnginePolicy(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(policyId) && isVerifiedOwner(userId)
+          && isValidEnginePolicy(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['gamingPercent', 'miningPercent', 'performanceProfile', 'thermalLimitC', 'batteryGuardMin', 'computeAuthorized', 'updatedAt']);
+        allow delete: if isValidId(policyId) && isVerifiedOwner(userId);
+      }
+
+      match /books/{bookId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(bookId) && isOwner(userId);
+        allow create: if isValidId(bookId) && isVerifiedOwner(userId)
+          && isValidBookItem(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(bookId) && isVerifiedOwner(userId)
+          && isValidBookItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'author', 'category', 'progress', 'totalPages', 'isFavorite', 'content', 'bookmarks', 'updatedAt']);
+        allow delete: if isValidId(bookId) && isVerifiedOwner(userId);
+      }
+
+      match /notes/{noteId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(noteId) && isOwner(userId);
+        allow create: if isValidId(noteId) && isVerifiedOwner(userId)
+          && isValidNoteItem(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(noteId) && isVerifiedOwner(userId)
+          && isValidNoteItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'projectId', 'updatedAt']);
+        allow delete: if isValidId(noteId) && isVerifiedOwner(userId);
+      }
+
+      match /tasks/{taskId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(taskId) && isOwner(userId);
+        allow create: if isValidId(taskId) && isVerifiedOwner(userId)
+          && isValidTaskItem(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(taskId) && isVerifiedOwner(userId)
+          && isValidTaskItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'priority', 'projectId', 'updatedAt']);
+        allow delete: if isValidId(taskId) && isVerifiedOwner(userId);
+      }
+
+      match /snapshots/{snapshotId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(snapshotId) && isOwner(userId);
+        allow create: if isValidId(snapshotId) && isVerifiedOwner(userId)
+          && isValidSnapshot(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(snapshotId) && isVerifiedOwner(userId);
+      }
+
+      match /aiConversations/{messageId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(messageId) && isOwner(userId);
+        allow create: if isValidId(messageId) && isVerifiedOwner(userId)
+          && isValidAiMessage(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(messageId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "BOOKS OS — Linux Gaming Edition",
+  "description": "Unified Midnight Blue operating environment combining BOOKS Engine workload allocation, Gaming & Emulation Center, Gemini AI Assistant, Books Library, Productivity Workspace, Recovery Manager, and Android USB-C companion.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

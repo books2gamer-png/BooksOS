@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "BooksOS user account preferences and workspace layout settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "interfaceMode": { "type": "string", "enum": ["desktop", "gaming", "reading", "productivity"] },
+        "activeWorkspace": { "type": "integer" },
+        "wallpaperId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "interfaceMode", "activeWorkspace", "createdAt", "updatedAt"]
+    },
+    "EnginePolicy": {
+      "title": "EnginePolicy",
+      "description": "BOOKS Engine Gaming vs Mining/Compute workload allocation policy and thermal safeguards.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gamingPercent": { "type": "integer" },
+        "miningPercent": { "type": "integer" },
+        "performanceProfile": { "type": "string", "enum": ["gaming", "balanced", "power_saver", "custom"] },
+        "thermalLimitC": { "type": "integer" },
+        "batteryGuardMin": { "type": "integer" },
+        "computeAuthorized": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "gamingPercent", "miningPercent", "performanceProfile", "thermalLimitC", "batteryGuardMin", "computeAuthorized", "updatedAt"]
+    },
+    "BookItem": {
+      "title": "BookItem",
+      "description": "BooksOS Library digital book or technical document with reading progress and bookmarks.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "progress": { "type": "integer" },
+        "totalPages": { "type": "integer" },
+        "isFavorite": { "type": "boolean" },
+        "content": { "type": "string", "maxLength": 60000 },
+        "bookmarks": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "author", "category", "progress", "totalPages", "isFavorite", "content", "updatedAt"]
+    },
+    "NoteItem": {
+      "title": "NoteItem",
+      "description": "Productivity workspace markdown note.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 40000 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "content", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Productivity workspace task item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "done"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "status", "priority", "updatedAt"]
+    },
+    "SystemSnapshot": {
+      "title": "SystemSnapshot",
+      "description": "Btrfs / Recovery Manager configuration snapshot metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "triggerType": { "type": "string", "enum": ["manual", "pre_update", "policy_change"] },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "triggerType", "summary", "createdAt"]
+    },
+    "AiMessage": {
+      "title": "AiMessage",
+      "description": "BooksOS AI conversation message persisted per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "model": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user OS preferences and active workspace configuration."
+    },
+    "/users/{userId}/enginePolicy/{policyId}": {
+      "schema": { "$ref": "#/entities/EnginePolicy" },
+      "description": "User-controlled Gaming/Mining CPU allocation and thermal policy."
+    },
+    "/users/{userId}/books/{bookId}": {
+      "schema": { "$ref": "#/entities/BookItem" },
+      "description": "User personal digital books, technical manuals, and reading progress."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/NoteItem" },
+      "description": "User workspace markdown notes."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "User workspace tasks and project items."
+    },
+    "/users/{userId}/snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/SystemSnapshot" },
+      "description": "Recovery Manager configuration snapshot records."
+    },
+    "/users/{userId}/aiConversations/{messageId}": {
+      "schema": { "$ref": "#/entities/AiMessage" },
+      "description": "BooksOS AI Assistant conversation turns."
+    }
+  }
+}

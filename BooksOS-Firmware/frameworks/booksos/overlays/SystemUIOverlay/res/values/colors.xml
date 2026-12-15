@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="booksos_midnight_bg">#070C18</color>
+    <color name="booksos_surface_glass">#CC0D1526</color>
+    <color name="booksos_accent_blue">#3B82F6</color>
+    <color name="booksos_accent_cyan">#22D3EE</color>
+</resources>

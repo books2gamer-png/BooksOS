@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!--
+    BooksOS Local Manifest Overlay for AOSP android17-qpr2-release
+    Usage:
+      repo init -u https://android.googlesource.com/platform/manifest -b android17-qpr2-release
+      cp BooksOS-Firmware/manifest/booksos.xml .repo/local_manifests/booksos.xml
+      repo sync -c -j$(nproc)
+      repo manifest -r -o manifest/pinned-android17-qpr2.xml
+  -->
+  <remote name="booksos-local" fetch="file://./" />
+
+  <!-- Device-specific trees, kernels, and vendor repos are intentionally omitted
+       until a physical device passes docs/DEVICE_QUALIFICATION_TEMPLATE.md. -->
+</manifest>

@@ -1,0 +1,319 @@
+﻿1. Garuda health checker: findings
+The main reliability problem is false “OK” reporting. The checker can exit successfully despite failed preflight checks or missing timers. The supplied tests mostly cover successful cases, so they do not catch this.
+This is a source review, not a live check of your Garuda machine. I have not run the full test suite: daemon.desktop_notify, scripts.garuda_preflight, project configuration, and systemd unit files were not attached.
+HIGH — Summary ignores failed preflight
+In collect_full_summary():
+ok = bool(health.get("healthy") and timer_status.get("ok"))
+preflight["ok"] is ignored. Consequently, the displayed summary can say both:
+Garuda Play & Compute Summary: OK
+Preflight: WARN/FAIL
+and exit with status 0.
+Fix: require all mandatory components to succeed.
+HIGH — Timer listing success is mistaken for timer health
+collect_timer_status() returns "ok": True whenever listing succeeds—even when:
+* Neither required timer exists.
+* A required timer is inactive.
+* Text fallback finds no matching rows.
+Fix: separate successful inspection from healthy timers. Missing or inactive required timers should make timer health fail.
+MEDIUM — Timer active-state inference is brittle
+The JSON parser assumes list-timers supplies an active field suitable for determining unit state. The tests manufacture precisely that field, so they validate the assumption rather than compatibility with actual systemd output.
+Fix: obtain LoadState, ActiveState, and SubState explicitly using systemctl show. Use timer-list JSON only for scheduling information, with fixtures captured from supported systemd versions.
+MEDIUM — Non-2xx HTTP status codes are lost
+HTTPError is a subclass of URLError, so a real HTTP 503 goes into the exception path and becomes:
+{"reachable": false, "status_code": null}
+Fix: catch HTTPError before URLError and preserve its .code.
+MEDIUM — Response and journal reads are unbounded
+* resp.read() reads the whole body before truncating it.
+* journalctl retrieves all matching errors before Python selects the last 20.
+Fix: limit the HTTP read and add journalctl -n. Keep subprocess timeouts.
+MEDIUM — Large timestamps can crash reporting
+_format_usec() catches conversion errors, but not errors from datetime.fromtimestamp(). I verified that a sufficiently large value raises OverflowError.
+Fix: validate and convert inside the same guarded block.
+MEDIUM — Collection has notification side effects
+Calling collect_health_report() can send a critical notification. Repeated polling may repeatedly alert; a notifier exception could also prevent the health report from being returned.
+Fix: separate collection from notification, or add an explicit notification policy and cooldown. Notification failure should not conceal the original health failure.
+LOW — CLI silently accepts invalid arguments
+Manual membership checks permit unknown flags and conflicting modes.
+Fix: use argparse, with --summary and --timers mutually exclusive.
+________________
+
+
+2. Targeted fixes and regression tests
+These are proposed edits, not changes applied to a repository.
+A. Include preflight in the overall result
+Replace the summary predicate with:
+ok = (
+    preflight.get("ok") is True
+    and timer_status.get("ok") is True
+    and health.get("healthy") is True
+)
+This assumes preflight failures are intended to block readiness. If preflight includes advisory warnings, expose those separately from mandatory failures.
+B. Distinguish timer inspection from timer health
+Add a helper:
+def check_timer_unit(unit: str) -> dict[str, Any]:
+    rc, out, err = _run_cmd(
+        [
+            "systemctl",
+            "--user",
+            "show",
+            unit,
+            "--no-pager",
+            "--property=LoadState,ActiveState,SubState",
+        ]
+    )
+
+
+    properties = dict(
+        line.split("=", 1)
+        for line in out.splitlines()
+        if "=" in line
+    )
+
+
+    return {
+        "inspection_ok": rc == 0,
+        "present": properties.get("LoadState") == "loaded",
+        "active_state": properties.get("ActiveState", "unknown"),
+        "sub_state": properties.get("SubState", "unknown"),
+        "error": err if rc != 0 else None,
+    }
+After parsing scheduling information in either successful listing branch, merge explicit unit state and calculate the result:
+for unit_name in timers:
+    entries[unit_name].update(check_timer_unit(unit_name))
+
+
+inspection_ok = all(
+    entry["inspection_ok"]
+    for entry in entries.values()
+)
+healthy = inspection_ok and all(
+    entry["present"] and entry["active_state"] == "active"
+    for entry in entries.values()
+)
+Return inspection_ok separately and use healthy for the existing ok field. That intentionally changes --timers to return nonzero for missing or inactive required timers.
+Do not treat a missing next-run timestamp alone as failure: some timer configurations can legitimately lack one.
+C. Harden timestamp conversion
+def _format_usec(usec: Any) -> str | None:
+    if usec is None or isinstance(usec, bool):
+        return None
+
+
+    try:
+        value = int(usec)
+        if value <= 0:
+            return None
+        return datetime.fromtimestamp(
+            value / 1_000_000,
+            tz=timezone.utc,
+        ).isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+D. Preserve HTTP errors and bound reads
+Add:
+from urllib.error import HTTPError, URLError
+Change the successful response read to:
+body = resp.read(4096).decode("utf-8", errors="replace").strip()
+Before the existing URLError exception handler, add:
+except HTTPError as exc:
+    try:
+        return {
+            "reachable": False,
+            "status_code": exc.code,
+            "url": healthz_url,
+            "error": f"HTTP {exc.code}",
+        }
+    finally:
+        exc.close()
+This preserves the current contract that any 2xx response counts as healthy. Whether /healthz must also contain {"ok": true} needs the API’s documented contract.
+E. Bound journal collection
+Return immediately for nonpositive limits:
+if max_lines <= 0:
+    return []
+Add these arguments to the journal command:
+"-n", str(max_lines)
+Also distinguish “journal inspection failed” from “no recent errors”; currently both produce [].
+Regression tests to add
+Test case
+	Required result
+	Preflight fails; services and timers healthy
+	Summary fails
+	Empty timer list
+	Required timers missing; timer result fails
+	One required timer inactive
+	Timer result fails
+	JSON unsupported; text fallback works
+	Explicit state inspection still determines health
+	Realistic timer JSON lacks active
+	No false inference of inactive state
+	Health endpoint returns HTTP 503
+	status_code == 503
+	Health endpoint times out
+	Unhealthy report, no uncaught exception
+	Timestamp is oversized, negative, or invalid
+	None, no crash
+	Journal command fails
+	Inspection failure distinguishable from zero errors
+	Notifier fails
+	Original unhealthy result remains available
+	Unknown/conflicting CLI flags
+	Usage error
+	A focused test for the preflight defect:
+def test_failed_preflight_fails_summary(monkeypatch):
+    import daemon.service_health as health
+
+
+    monkeypatch.setattr(
+        health, "collect_preflight_status",
+        lambda **kwargs: {"ok": False},
+    )
+    monkeypatch.setattr(
+        health, "collect_timer_status",
+        lambda **kwargs: {"ok": True},
+    )
+    monkeypatch.setattr(
+        health, "collect_health_report",
+        lambda **kwargs: {"healthy": True},
+    )
+
+
+    assert health.collect_full_summary()["ok"] is False
+Your existing _FakeResponse.read() must accept a size parameter when you bound the response read. The timer mocks must also handle the new systemctl show calls.
+________________
+
+
+3. Gaming-daemon benchmark review
+The checklist is a useful acceptance plan, but it contains targets—not measured results. Its browser-local results are not included in the HTML attachment.
+The most important revisions are:
+Current approach
+	Recommended revision
+	Measure game launch to SIGSTOP or freeze
+	Also measure when GPU activity and contention actually cease
+	50 launches for p99 pause latency
+	Use substantially more launches; with 50, empirical p99 is effectively near the maximum
+	Fixed A/B/C run order
+	Randomize or counterbalance conditions to reduce thermal/order bias
+	Compare medians only
+	Report per-run distributions and uncertainty for baseline-relative changes
+	Paused worker should retain ≤50 MB VRAM
+	Treat as worker-specific; suspension generally does not release allocated VRAM
+	“0 extra GPU clocks”
+	Measure GPU utilization, power, memory use, and frame-time impact instead
+	100% of malformed events rejected
+	Define valid zero/negative-delta handling separately from positive reward issuance
+	UI manually records pass/fail
+	Retain raw measurements and calculate acceptance results automatically
+	Add an automatic-transition scenario: worker running → game starts → detection → pause/release → stable gameplay. Steady-state “worker already paused” tests miss the most important contention window.
+For orphan handling, process suspension alone is insufficient. Review worker containment and cleanup through systemd service/cgroup configuration, including child processes and daemon crashes.
+For reproducibility, record:
+* Git commit and configuration.
+* Kernel, GPU driver, firmware, power profile, and display settings.
+* Game version, scene/save, resolution, and shader-cache state.
+* Raw frame times and synchronized monotonic transition timestamps.
+* Starting temperatures and cooldown criteria.
+W&B Runs could track each benchmark repetition, with raw logs stored as Artifacts. That would make comparisons reproducible rather than dependent on one browser’s local storage.
+________________
+
+
+4. EcoDrive README inconsistencies
+These describe different package revisions; do not merge their specifications as though they describe one verified assembly.
+Item
+	README_and_BOM.md
+	README_and_BOM.txt
+	Parametric source
+	CadQuery Python
+	OpenSCAD
+	Mesh formats
+	STL and 3MF
+	STL
+	STEP geometry
+	Described as solid geometry
+	Explicitly faceted BREP
+	Roof envelope
+	1730 × 420 × 270 mm
+	Approximately 1400 long × 420 wide × 280 high
+	Front opening/shroud dimensions
+	Shroud OD 280 mm; ID 240 mm
+	Intake openings 300 mm
+	Rotor content
+	Static rotor inserts
+	No rotor in listed shrouds; no functional blades
+	Parts inventory
+	No numbered complete BOM
+	14 numbered parts
+	The 300 mm intake and 280/240 mm shroud dimensions could refer to different interfaces; they need a dimensioned drawing before being called incompatible.
+Recommended reconciliation
+1. Assign distinct revision identifiers.
+2. Choose the authoritative CAD source only after inspecting the actual geometry.
+3. Generate a file manifest with part identifiers, dimensions, formats, units, and checksums.
+4. Generate the BOM from that manifest.
+5. Preserve the static-fit-check limitations.
+Only READMEs were attached, so I cannot verify that the listed CAD files exist, are valid solids, or match these dimensions.
+Keep these parts static and off road vehicles. Neither document establishes rotational, structural, containment, attachment, or road-use suitability. Any generated electrical energy must be evaluated against added aerodynamic drag and drivetrain losses; increased driving range is not established.
+________________
+
+
+5. Bootable Linux USB from Android
+The attachment contains a link, not the article text, so I have not verified that article’s instructions.
+A typical no-root workflow uses:
+* An Android phone supporting USB host/OTG.
+* A suitable OTG adapter.
+* A USB drive with adequate capacity and no needed data.
+* An official Linux ISO intended for the target computer’s architecture.
+* An Android image-writing app, such as EtchDroid, that supports the chosen image and Android device.
+Safe preparation
+1. Identify the target computer’s architecture and boot requirements.
+2. Download the ISO from the distribution’s official source.
+3. Verify its SHA-256 checksum against the official published checksum; verify the signature too where practical.
+4. Back up the USB’s contents.
+5. Confirm that Android detects the intended USB device and that the writer supports the image.
+Writing an image erases the selected USB drive. Before proceeding to that step, identify the drive and confirm that its contents may be erased.
+After writing, the USB would be booted on the target computer through its boot menu. A no-root Android workflow does not guarantee support for every ISO, USB adapter, or firmware configuration.
+What I need to finish the implementation and USB instructions
+Please provide:
+* Garuda: desktop_notify.py, garuda_preflight.py, pyproject.toml or equivalent, and the relevant .service/.timer files—or connect the repository.
+* USB: phone model, intended Linux distribution, target computer model, and USB capacity. Confirm whether the USB contains anything you need to keep.
+The first code change to prioritize is eliminating false “OK” results; the first USB step is confirming device compatibility, before any erase operation.
+make it downloadable at the end of our dayly credits
+Yes—I can bundle today’s work into a downloadable ZIP, including:
+* Garuda code review, proposed fixes, and regression tests.
+* Revised benchmark plan.
+* EcoDrive README comparison and reconciliation checklist.
+* Android bootable-USB guide.
+* A handoff summary for continuing tomorrow.
+I’ll label untested code clearly. The bundle won’t include actual CAD models because only their READMEs were attached.
+I can’t monitor your remaining daily credits or automatically act when they run out. Ask “package today’s work” before you stop, and I can create the download then.
+To make it downloadable, I can save the ZIP as a W&B Artifact. Which W&B project should hold it? Send the project’s URL.
+all the above
+Understood—include all the items listed in one downloadable ZIP.
+I still need a destination: paste the W&B project URL where you want the ZIP saved. You can open a project in Forge and copy its address.
+I can create the bundle once you provide that link; nothing has been uploaded yet. I can’t automatically trigger it when your daily credits run out.
+make some progress on our project files
+Worked for 1 step
+I’ll start with the Garuda health checker: fix the false “OK” results and add regression tests that don’t access your machine’s services. I’ll also save the benchmark and EcoDrive review notes, then package the working files into a ZIP. Publishing a download will still need a W&B project destination.
+Worked for 6 steps2 commands · 2 file edits
+The revised checker passes all 29 isolated tests, including failed preflight, missing and inactive timers, HTTP 503 responses, notifier failures, and invalid CLI flags. Next I’ll save the supporting notes and build the ZIP. These tests mock service and network access; they don’t verify integration on Garuda yet.
+Worked for 4 steps3 file edits · 1 command
+I’ve made concrete progress on the project files—not just review notes.
+Garuda health checker
+Created a revised candidate that:
+* Stops reporting “OK” when mandatory preflight checks fail.
+* Checks whether required timers are actually loaded and active.
+* Preserves HTTP error codes such as 503.
+* Bounds HTTP response and journal reads.
+* Handles invalid timestamps without crashing.
+* Keeps notification failures from discarding the health report.
+* Adds --no-notify and rejects invalid CLI options.
+Verification
+29 isolated tests passed. Python syntax checks also passed.
+All service commands, HTTP calls, and notifications were mocked. Full-project tests, linting, type checking, and real Garuda integration remain unverified.
+Supporting files
+Saved:
+* Revised gaming-daemon benchmark protocol.
+* EcoDrive revision-comparison and reconciliation notes.
+* Android USB preparation checklist.
+* Integration instructions and next-session handoff.
+* Test results and a SHA-256 file manifest.
+ZIP prepared
+project-progress-2026-12-10.zip — approximately 17 KB, with archive integrity and manifest checks verified.
+These are candidate files in my working storage; your repository and computer have not been changed. The ZIP is not downloadable yet because it hasn’t been published.
+Next engineering step: attach desktop_notify.py, garuda_preflight.py, your project configuration, and the service/timer unit files so I can check compatibility. A W&B project URL is only needed to publish the ZIP for download.

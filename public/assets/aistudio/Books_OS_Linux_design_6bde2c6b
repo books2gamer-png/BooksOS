@@ -1,0 +1,380 @@
+﻿Books OS Linux design
+BOOKS OS — Linux Gaming Edition 1.0
+Master design direction established Development blueprint
+We're continuing BOOKS OS as a complete, independently branded Linux operating system, not simply a customized desktop theme.
+The design direction is a powerful combination of Garuda Linux gaming aesthetics, Windows 7 desktop organization, and Windows 11 functionality.
+1. Master desktop design
+ Garuda Linux - Una distro para juegos y multimedia | LibreByte 
+
+ KDE-Story-Blue-Dark-Plasma - KDE Store 
+
+ Windows 11 review: The start of a new era | PCMadness - Technology Services 
+
+Setting
+	Approved design
+	OS name
+	BOOKS OS
+	Edition
+	Gaming Edition
+	Base
+	Garuda / Arch Linux
+	Desktop
+	Customized KDE Plasma
+	Layout
+	Hybrid Windows 7/11
+	Theme
+	Midnight Blue
+	Taskbar
+	Left-aligned
+	Visual effects
+	Translucent glass
+	Filesystem
+	Btrfs
+	Package manager
+	Pacman
+	Boot
+	UEFI graphical ISO
+	2. BOOKS OS identity
+ Welcome to the 2024 GNU/Linux Desktops Thread! - Page 2 - Linux - Neowin 
+
+The desktop will feature:
+* Original BOOKS OS branding.
+* Custom BOOKS Start menu.
+* Left-aligned taskbar.
+* Gaming performance dashboard.
+* Desktop widgets and system monitors.
+* Glass-effect application windows.
+* Custom icons, wallpapers and boot animation.
+3. BOOKS OS applications
+ Share your Sensorpanels - Page 527 - SensorPanel - AIDA64 Discussion Forum 
+
+BOOKS Engine
+Central operating system control center, performance settings, CPU allocation and system management.
+ MasterLiquid Core LCD 360 4-inch | Cooler Master 
+
+Gaming Center
+Game library, Steam, emulators, GPU monitoring and performance tuning.
+ Crypto Dashboard 🏔 by Olga Vasilieva on Dribbble 
+
+Mining Center
+Mining workload controls, processing statistics, temperature and power monitoring.
+ 蕭逸、陸沉、齊司禮路線比較：光與夜之戀男主怎麼選 
+
+Security Center
+Firewall, permissions, security monitoring and system protection.
+ What is Btrfs in Linux? What are its Advantages Over Ext4? 
+
+Recovery Manager
+Btrfs snapshots, system rollback, recovery and backups.
+4. Special BOOKS Engine feature
+Approved architecture
+Gaming + Mining shared CPU management
+The user controls the balance between gaming/emulation and coin-mining workloads.
+Example control panel
+BOOKS Engine
+ILLUSTRATIVE SETTINGS
+Gaming / Emulation
+70%
+Mining
+30%
+Illustrative workload allocation policy, not actual CPU telemetry. Thermal and stability limits always apply.
+5. Android phone deployment
+ EtchDroid - aplikacija otvorena koda za zapisivanje ISO slika na USB memorije - App dana @ 
+        Bug.hr 
+
+Your Android phone will have two intended functions:
+1. BOOKS OS ISO installer creation using USB-C.
+2. BOOKS OS virtual machine environment on the phone.
+The mobile installer design includes:
+* Internal phone storage.
+* microSD storage.
+* RAM buffering.
+* ISO checksum verification.
+* Interrupted-transfer recovery.
+* USB-C deployment to compatible PCs.
+* SD-card fallback where direct USB boot is unsupported.
+Direct USB boot depends on Android device hardware, firmware and permissions.
+6. Actual development roadmap
+Stage
+	Deliverable
+	1
+	BOOKS OS desktop UX/UI
+	2
+	KDE Plasma custom theme
+	3
+	BOOKS Engine application
+	4
+	Gaming and Mining Center
+	5
+	Android USB installer
+	6
+	Android VM integration
+	7
+	Bootable UEFI ISO
+	8
+	Testing and release 1.0
+	The architecture follows Garuda's documented KDE, gaming and Btrfs snapshot capabilities.
+
+Garuda Linux Wiki
++3
+Important: BOOKS OS is currently at the design and architecture stage. The production ISO, installer and applications have not yet been built.
+7. What we're building toward
+ Nitrux 5.0.0 Released: A 'New Beginning' That's Not for Everyone (By Design) 
+
+BOOKS OS 1.0
+Gaming Edition • Midnight Blue • Powered by BOOKS Engine
+My recommended next development step is to build the actual BOOKS OS desktop prototype, including its Start menu, taskbar, application launcher, system dashboard and BOOKS Engine interface.
+This gives us a concrete design to approve before building the operating system.
+Master prompt lovable ai
+Here is the master development prompt for Lovable AI to build BOOKS OS. It covers the complete desktop experience, BOOKS Engine, gaming/mining controls, and Android deployment companion.
+Master promptLovable AIBOOKS OS 1.0
+BOOKS OS — Lovable AI Master Development Prompt
+PROJECT: BOOKS OS
+MASTER DEVELOPMENT PROMPT — VERSION 1.0
+You are the lead software architect, senior UI/UX designer, Linux systems engineer, and application developer responsible for building BOOKS OS.
+Your mission is to design and develop BOOKS OS, an original, premium Linux operating system experience with a powerful gaming-focused desktop, system management center, gaming and mining workload controls, and Android deployment companion.
+This is a complete product development project, not a landing-page-only exercise.
+1. PRODUCT IDENTITY
+Product: BOOKS OS
+Edition: Gaming Edition
+Version: 1.0
+Core identity: BOOKS OS
+Central application: BOOKS Engine
+Visual inspiration: Garuda Linux, Windows 7, Windows 11, and KDE Plasma.
+Use Garuda Linux as visual and experiential inspiration. Maintain completely original BOOKS branding, application names, interfaces, and identity.
+2. DESIGN SYSTEM
+MASTER DESIGN SETTINGS:
+* Desktop: Hybrid Windows 7/Windows 11 layout.
+* Color theme: Midnight Blue.
+* Taskbar: Left-aligned.
+* Visual style: Premium gaming workstation.
+* Interface: Dark glass, translucent panels, neon blue accents.
+* Secondary accents: Cyan, electric purple, restrained green.
+* Typography: Modern, readable, professional.
+* Icons: Consistent custom gaming-oriented icon system.
+* Animations: Smooth, responsive and restrained.
+* Desktop: Customizable widgets and panels.
+The desktop must feel like a premium gaming operating system rather than a standard website.
+3. DESKTOP ENVIRONMENT
+Create a fully interactive desktop prototype.
+Required features:
+1. BOOKS OS desktop wallpaper.
+2. Custom BOOKS Start menu.
+3. Left-aligned taskbar.
+4. Application launcher.
+5. Desktop shortcuts.
+6. System tray.
+7. Clock and calendar.
+8. Wi-Fi and network indicators.
+9. Volume controls.
+10. Battery and power controls.
+11. CPU, RAM and GPU monitoring widgets.
+12. Window management.
+13. Minimize, maximize and close controls.
+14. Custom desktop settings.
+15. Multiple desktop workspace support.
+Support both mouse and keyboard interaction.
+4. BOOKS ENGINE
+BOOKS Engine is the central control application.
+Create a sophisticated dashboard with these modules:
+A. System Overview
+* CPU utilization.
+* GPU utilization.
+* RAM utilization.
+* Storage utilization.
+* Temperature monitoring.
+* Fan monitoring where supported.
+* Power consumption where supported.
+* System uptime.
+B. Performance Center
+* Performance profiles.
+* Gaming mode.
+* Balanced mode.
+* Power-saving mode.
+* Custom performance mode.
+C. Gaming Center
+* Game library.
+* Steam integration architecture.
+* Emulator management.
+* Game performance settings.
+* GPU configuration.
+* Gaming workload monitoring.
+D. Mining Center
+* Mining workload configuration.
+* Mining software integration architecture.
+* CPU and GPU workload monitoring.
+* Temperature monitoring.
+* Power monitoring.
+* Mining performance statistics.
+E. Security Center
+* Firewall controls.
+* Security status.
+* Application permissions.
+* System updates.
+* Security notifications.
+F. Recovery Manager
+* Btrfs snapshot management.
+* Restore points.
+* System rollback.
+* Backup management.
+* Recovery options.
+5. GAMING + MINING WORKLOAD CONTROL
+THIS IS A CORE BOOKS OS REQUIREMENT.
+Create a user-controlled Gaming/Mining allocation interface.
+The user must be able to choose how available CPU resources are distributed between:
+* Gaming and emulation.
+* Cryptocurrency mining.
+Required interface:
+* Interactive percentage slider.
+* Gaming percentage indicator.
+* Mining percentage indicator.
+* Preset profiles.
+* Custom allocation.
+* Live workload visualization.
+* Temperature and power safety limits.
+Example:
+Gaming 70%
+Mining 30%
+The user must retain control over the allocation.
+Do not permanently prioritize gaming or mining.
+The eventual Linux implementation must use real CPU affinity, workload scheduling, and resource management mechanisms. Percentage allocation is a workload policy, not a guarantee of exact CPU performance.
+Never compromise system stability, thermal limits, or essential operating system processes.
+6. APPLICATION CENTER
+Create a custom BOOKS application store interface.
+Include:
+* Installed applications.
+* Available applications.
+* Application categories.
+* Search.
+* Installation status.
+* Update status.
+* Uninstall controls.
+Design the interface for eventual Linux package-manager integration.
+7. ANDROID COMPANION
+Create BOOKS Mobile, an Android-compatible companion application.
+Its purpose is to prepare and manage BOOKS OS installation media.
+Required functionality:
+* Browse and select BOOKS OS ISO.
+* Download ISO.
+* Verify ISO checksum.
+* Select USB-C connected storage.
+* Detect supported external storage.
+* Display installation progress.
+* Recover interrupted transfers.
+* Safely eject USB storage.
+Include an Android VM management interface for compatible virtualization environments.
+IMPORTANT:
+Do not pretend a web application can directly flash USB storage without the necessary Android native permissions and implementation.
+Build the web interface and define a future native Android implementation using supported Android storage and USB APIs.
+8. INSTALLER EXPERIENCE
+Design the BOOKS OS graphical installer.
+Screens:
+1. Welcome.
+2. Language selection.
+3. Keyboard selection.
+4. Installation destination.
+5. Disk partitioning.
+6. Filesystem configuration.
+7. User account creation.
+8. Installation progress.
+9. Installation completion.
+10. Restart.
+Support UEFI installation and Btrfs filesystem configuration.
+9. TECHNICAL ARCHITECTURE
+Build the Lovable prototype using:
+* React.
+* TypeScript.
+* Tailwind CSS.
+* Reusable components.
+* Responsive design.
+* Modular application architecture.
+* Persistent settings.
+* Real interactive controls.
+* Clear separation between UI and system-service interfaces.
+Use mock hardware telemetry only where real Linux hardware access is unavailable.
+Never display fabricated telemetry as real system measurements.
+Define interfaces for future integration with Linux services, including:
+* CPU and process management.
+* GPU monitoring.
+* Thermal monitoring.
+* Package management.
+* Btrfs snapshots.
+* System updates.
+* Gaming software.
+10. VISUAL QUALITY REQUIREMENTS
+The interface must look like a professionally engineered Linux gaming operating system.
+Avoid:
+* Generic SaaS dashboards.
+* Standard admin templates.
+* Excessively bright backgrounds.
+* Oversized rounded cards everywhere.
+* Generic placeholder branding.
+* Inconsistent iconography.
+Prioritize:
+* Detailed system panels.
+* High-quality desktop composition.
+* Dark glass effects.
+* Neon blue highlights.
+* Clean typography.
+* Realistic desktop window behavior.
+* Responsive transitions.
+11. DEVELOPMENT ORDER
+Build in the following sequence:
+PHASE 1 — Desktop Environment
+Create the BOOKS OS desktop, Start menu, taskbar, window manager prototype, and visual identity.
+PHASE 2 — BOOKS Engine
+Create the complete system dashboard and settings.
+PHASE 3 — Gaming and Mining
+Implement the user-controlled allocation interface and workload management architecture.
+PHASE 4 — System Applications
+Build Gaming Center, Mining Center, Security Center, Recovery Manager, and Application Center.
+PHASE 5 — Android Companion
+Create BOOKS Mobile interface and USB installer workflow.
+PHASE 6 — Installation Experience
+Build the graphical installer prototype.
+PHASE 7 — Integration
+Prepare Linux service interfaces and native Android implementation specifications.
+PHASE 8 — Quality Assurance
+Test navigation, controls, persistence, responsiveness, and error handling.
+12. PROJECT MANAGEMENT RULES
+Maintain one master BOOKS OS specification.
+Preserve approved design decisions.
+Do not replace the Midnight Blue theme.
+Do not replace the hybrid desktop layout.
+Do not remove the left-aligned taskbar.
+Do not remove user-controlled Gaming/Mining allocation.
+Do not substitute generic branding for BOOKS OS.
+Build incrementally and keep all modules consistent.
+Before changing an approved core requirement, request approval.
+13. FINAL DELIVERABLES
+Deliver:
+1. Interactive BOOKS OS desktop prototype.
+2. BOOKS Engine dashboard.
+3. Gaming Center.
+4. Mining Center.
+5. Gaming/Mining allocation interface.
+6. Security Center.
+7. Recovery Manager.
+8. Application Center.
+9. BOOKS Mobile companion interface.
+10. USB installer workflow.
+11. Graphical OS installer prototype.
+12. Technical architecture documentation.
+13. Linux integration specifications.
+14. Testing and development roadmap.
+FINAL INSTRUCTION
+Start by building PHASE 1: the actual interactive BOOKS OS desktop environment.
+Do not begin with a marketing landing page.
+Create a working desktop simulation with functional Start menu, taskbar, desktop icons, windows, settings, and BOOKS branding.
+Once Phase 1 is operational, continue through the development roadmap without discarding approved functionality.
+The ultimate goal is a downloadable, bootable BOOKS OS Linux distribution with a separately developed Android deployment companion.
+How to use it
+1. Open
+2. Lovable AI
+3. .
+4. Create a new project.
+5. Paste the complete master prompt.
+6. Have Lovable build Phase 1 first.
+7. Test and approve the desktop before expanding.
+Important development distinction: Lovable can build the interactive desktop prototype and web applications. Producing an actual bootable Linux ISO requires a separate Linux build pipeline, native system integration and testing.
+My recommendation: use Lovable for the BOOKS OS interface and Claude Code for the actual Linux engineering and build pipeline.

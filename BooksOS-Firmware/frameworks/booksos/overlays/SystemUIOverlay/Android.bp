@@ -1,0 +1,6 @@
+runtime_resource_overlay {
+    name: "BooksOSSystemUIOverlay",
+    product_specific: true,
+    manifest: "AndroidManifest.xml",
+    resource_dirs: ["res"],
+}
