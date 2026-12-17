@@ -85,6 +85,10 @@ export function InstallerApp() {
     enginePolicy,
     activeMode,
     activeWorkspace,
+    releaseChannels,
+    manualChangeLog,
+    manualRevision,
+    manualLastUpdatedAt,
     setUnsavedWork,
   } = useBooksOS();
 
@@ -353,6 +357,9 @@ export function InstallerApp() {
           enginePolicy,
           activeMode,
           activeWorkspace,
+          releaseChannels,
+          isoRevisions,
+          recentChanges: manualChangeLog,
         }),
       },
       {
@@ -378,9 +385,14 @@ export function InstallerApp() {
       enginePolicy,
       activeMode,
       activeWorkspace,
+      releaseChannels,
+      isoRevisions,
+      recentChanges: manualChangeLog,
+      revisionDigest: manualRevision,
+      generatedAt: manualLastUpdatedAt,
     });
     triggerTextDownload("BOOKSOS_COMPLETE_MANUAL.md", md, "text/markdown");
-    pushNotification("Complete Manual Exported", "Saved BOOKSOS_COMPLETE_MANUAL.md with all system & ISO docs.");
+    pushNotification("Complete Manual Exported", `Saved BOOKSOS_COMPLETE_MANUAL.md (${manualRevision}) with all system & ISO docs.`);
   };
 
   const handleCopyCommand = async (text: string, label: string) => {
@@ -998,9 +1010,60 @@ export function InstallerApp() {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs pt-1 border-t border-slate-800/80">
-              <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-                Upstream Docs
+              <span className="text-[11px] font-semibold text-slate-400">
+                Windows Direct Downloads
               </span>
+              <a
+                href={`/api/downloads/Setup-VirtualBox-Windows.ps1?iso=${encodeURIComponent(draftConfig.isoName)}`}
+                download="Setup-VirtualBox-Windows.ps1"
+                className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 hover:underline whitespace-nowrap"
+              >
+                <Download className="w-3 h-3 shrink-0" />
+                <span>Setup-VirtualBox-Windows.ps1</span>
+              </a>
+              <a
+                href={`/api/downloads/Launch-QEMU-Windows.ps1?iso=${encodeURIComponent(draftConfig.isoName)}`}
+                download="Launch-QEMU-Windows.ps1"
+                className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 hover:underline whitespace-nowrap"
+              >
+                <Download className="w-3 h-3 shrink-0" />
+                <span>Launch-QEMU-Windows.ps1</span>
+              </a>
+              <a
+                href={`/api/downloads/booksos-windows-software-suite.tar?iso=${encodeURIComponent(draftConfig.isoName)}`}
+                download="booksos-windows-software-suite.tar"
+                className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 hover:underline whitespace-nowrap"
+              >
+                <Download className="w-3 h-3 shrink-0" />
+                <span>Windows Software Suite (.tar)</span>
+              </a>
+              <a
+                href="https://www.virtualbox.org/wiki/Downloads"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
+              >
+                <span>VirtualBox (Windows)</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+              <a
+                href="https://qemu.weilnetz.de/w64/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
+              >
+                <span>QEMU (Windows x64)</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+              <a
+                href="https://www.vmware.com/products/desktop-hypervisor/workstation-and-fusion"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
+              >
+                <span>VMware Workstation (Windows)</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
               <a
                 href="https://garudalinux.org/"
                 target="_blank"
@@ -1017,42 +1080,6 @@ export function InstallerApp() {
                 className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
               >
                 <span>Archiso Wiki</span>
-                <ExternalLink className="w-3 h-3 shrink-0" />
-              </a>
-              <a
-                href="https://www.virtualbox.org/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
-              >
-                <span>VirtualBox</span>
-                <ExternalLink className="w-3 h-3 shrink-0" />
-              </a>
-              <a
-                href="https://www.vmware.com/products/desktop-hypervisor/workstation-and-fusion"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
-              >
-                <span>VMware Workstation / Fusion</span>
-                <ExternalLink className="w-3 h-3 shrink-0" />
-              </a>
-              <a
-                href="https://github.com/vmware/open-vm-tools"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
-              >
-                <span>open-vm-tools</span>
-                <ExternalLink className="w-3 h-3 shrink-0" />
-              </a>
-              <a
-                href="https://www.qemu.org/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
-              >
-                <span>QEMU</span>
                 <ExternalLink className="w-3 h-3 shrink-0" />
               </a>
             </div>

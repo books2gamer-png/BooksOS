@@ -51,6 +51,7 @@ import type {
   FileEntry,
   GameItem,
   InterfaceMode,
+  ManualChangeEntry,
   ModuleId,
   NoteItem,
   OsWindowState,
@@ -63,6 +64,13 @@ import {
   DEFAULT_RELEASE_RECORDS,
   runLiveEcosystemProbes,
 } from "../utils/ecosystemControl";
+import { normalizeVmwarePhoneConfig } from "../data/vmwarePhoneSpec";
+import { PUBLISHED_APP_URL } from "../lib/appUrls";
+import {
+  buildBooksOsCompleteManual,
+  computeManualSyncDigest,
+  type ManualVmwareSummary,
+} from "../utils/manualExport";
 import {
   canPromoteReleaseChannel,
   computeSnapshotBundleSha256,
@@ -235,6 +243,12 @@ interface BooksOSContextValue {
   selectedBookId: string;
   setSelectedBookId: (id: string) => void;
   buildHandoffDeepLink: (targetModule?: AppWindowId, targetMode?: InterfaceMode) => string;
+
+  manualRevision: string;
+  manualLastUpdatedAt: string;
+  manualChangeLog: ManualChangeEntry[];
+  liveManualMarkdown: string;
+  syncManualNow: (reason?: string) => void;
 }
 
 const DEFAULT_POLICY: EnginePolicy = {
@@ -274,6 +288,19 @@ function createInitialWindows(): OsWindowState[] {
       y: 34,
       width: 1040,
       height: 670,
+      workspace: 1,
+    },
+    {
+      id: "linux",
+      title: "Linux Workstation",
+      isOpen: false,
+      isMinimized: false,
+      isMaximized: false,
+      zIndex: 26,
+      x: 132,
+      y: 44,
+      width: 1020,
+      height: 660,
       workspace: 1,
     },
   ];
@@ -370,6 +397,46 @@ export function BooksOSProvider({ children }: { children: React.ReactNode }) {
     loadLocal("booksos_selected_book_id", INITIAL_BOOKS[0]?.id ?? "")
   );
   const lastAuthUidRef = useRef<string | null>(null);
+
+  const [vmwareManualSummary, setVmwareManualSummary] = useState<ManualVmwareSummary | undefined>(() => {
+    try {
+      const rawVms = localStorage.getItem("booksos_vmware_vms");
+      const rawPhone = localStorage.getItem("booksos_vmware_phone_cfg");
+      if (!rawVms && !rawPhone) return undefined;
+      const parsedVms = rawVms
+        ? (JSON.parse(rawVms) as Array<{
+            name?: string;
+            vcpus?: number;
+            memoryMb?: number;
+            remoteVncEnabled?: boolean;
+            remoteVncPort?: number;
+          }>)
+        : [];
+      const firstVm = Array.isArray(parsedVms) && parsedVms.length > 0 ? parsedVms[0] : undefined;
+      const phoneCfg = normalizeVmwarePhoneConfig(
+        rawPhone
+          ? (JSON.parse(rawPhone) as Record<string, unknown>)
+          : { appUrl: PUBLISHED_APP_URL, isoName: DEFAULT_GARUDA_ISO_CONFIG.isoName }
+      );
+      return {
+        vmCount: Array.isArray(parsedVms) ? parsedVms.length || 3 : 3,
+        activeVmName: firstVm?.name || "BOOKS OS — Garuda Gaming 1.0",
+        activeVmVcpus: Number(firstVm?.vcpus) || 4,
+        activeVmMemoryMb: Number(firstVm?.memoryMb) || 8192,
+        remoteVncEnabled: Boolean(firstVm?.remoteVncEnabled),
+        remoteVncPort: Number(firstVm?.remoteVncPort) || phoneCfg.vncPort,
+        phoneBridge: phoneCfg,
+      };
+    } catch {
+      return undefined;
+    }
+  });
+  const [manualLastUpdatedAt, setManualLastUpdatedAt] = useState<string>(() =>
+    loadLocal("booksos_manual_last_updated", new Date().toISOString())
+  );
+  const [manualChangeLog, setManualChangeLog] = useState<ManualChangeEntry[]>(() =>
+    loadLocal("booksos_manual_changelog", [])
+  );
 
   const [aiMessages, setAiMessages] = useState<AiChatMessage[]>(() =>
     loadLocal("booksos_ai_messages", [
@@ -584,7 +651,7 @@ export function BooksOSProvider({ children }: { children: React.ReactNode }) {
     if (bookParam) {
       setSelectedBookId(bookParam);
     }
-    if (moduleParam && (moduleParam === "vmware" || isValidModuleId(moduleParam))) {
+    if (moduleParam && (moduleParam === "vmware" || moduleParam === "linux" || isValidModuleId(moduleParam))) {
       const targetWinId = moduleParam as AppWindowId;
       topZRef.current += 1;
       setWindows((prev) =>
@@ -2348,6 +2415,202 @@ export function BooksOSProvider({ children }: { children: React.ReactNode }) {
     pushNotification("Local Workspace Reset", "Browser-stored state restored to BooksOS defaults.");
   }, [pushNotification]);
 
+  useEffect(() => {
+    const onVmwareSync = (evt: Event) => {
+      const detail = (evt as CustomEvent<ManualVmwareSummary>).detail;
+      if (detail && typeof detail === "object") {
+        setVmwareManualSummary(detail);
+      }
+    };
+    window.addEventListener("booksos:manual-sync", onVmwareSync);
+    return () => window.removeEventListener("booksos:manual-sync", onVmwareSync);
+  }, []);
+
+  const manualRevision = useMemo(
+    () =>
+      computeManualSyncDigest({
+        isoConfig: garudaIsoConfig,
+        moduleOverrides,
+        enginePolicy,
+        activeMode,
+        activeWorkspace,
+        releaseChannels,
+        isoRevisions,
+        vmwareSummary: vmwareManualSummary,
+      }),
+    [
+      garudaIsoConfig,
+      moduleOverrides,
+      enginePolicy,
+      activeMode,
+      activeWorkspace,
+      releaseChannels,
+      isoRevisions,
+      vmwareManualSummary,
+    ]
+  );
+
+  const prevManualSnapshotRef = useRef<{
+    digest: string;
+    isoConfig: GarudaIsoAdminConfig;
+    moduleOverrides: Record<string, GarudaModuleOverride>;
+    enginePolicy: EnginePolicy;
+    activeMode: InterfaceMode;
+    activeWorkspace: 1 | 2 | 3;
+    releaseChannels: ReleaseChannelRecord[];
+    isoRevisionsCount: number;
+    vmwareSummary?: ManualVmwareSummary;
+  } | null>(null);
+
+  useEffect(() => {
+    const prev = prevManualSnapshotRef.current;
+    if (!prev) {
+      prevManualSnapshotRef.current = {
+        digest: manualRevision,
+        isoConfig: garudaIsoConfig,
+        moduleOverrides,
+        enginePolicy,
+        activeMode,
+        activeWorkspace,
+        releaseChannels,
+        isoRevisionsCount: isoRevisions.length,
+        vmwareSummary: vmwareManualSummary,
+      };
+      return;
+    }
+
+    if (prev.digest === manualRevision) {
+      return;
+    }
+
+    let source: ManualChangeEntry["source"] = "system_sync";
+    let summary = "Updated live system documentation snapshot.";
+
+    if (JSON.stringify(prev.isoConfig) !== JSON.stringify(garudaIsoConfig)) {
+      source = "garuda_iso";
+      summary = `Garuda ISO updated (${garudaIsoConfig.isoName}, ${garudaIsoConfig.baseKernel}, ${garudaIsoConfig.selectedBundles.length} bundles).`;
+    } else if (JSON.stringify(prev.moduleOverrides) !== JSON.stringify(moduleOverrides)) {
+      const changedModules = Array.from(
+        new Set([...Object.keys(prev.moduleOverrides), ...Object.keys(moduleOverrides)])
+      ).filter(
+        (k) =>
+          JSON.stringify(prev.moduleOverrides[k]) !== JSON.stringify(moduleOverrides[k])
+      );
+      source = "module_rewire";
+      summary = `Module rewiring updated: ${changedModules.join(", ") || "module configuration"}.`;
+    } else if (JSON.stringify(prev.enginePolicy) !== JSON.stringify(enginePolicy)) {
+      source = "engine_policy";
+      summary = `BOOKS Engine policy set to ${enginePolicy.gamingPercent}% Gaming / ${enginePolicy.miningPercent}% Compute (${enginePolicy.performanceProfile}, ${enginePolicy.thermalLimitC}°C).`;
+    } else if (prev.activeMode !== activeMode) {
+      source = "interface_mode";
+      summary = `Interface mode switched from ${prev.activeMode} to ${activeMode}.`;
+    } else if (prev.activeWorkspace !== activeWorkspace) {
+      source = "workspace";
+      summary = `Active desktop workspace switched to W${activeWorkspace}.`;
+    } else if (JSON.stringify(prev.releaseChannels) !== JSON.stringify(releaseChannels)) {
+      source = "release_channel";
+      summary = `Release channels updated (${releaseChannels.map((r) => `${r.channel} v${r.version}`).join(", ")}).`;
+    } else if (prev.isoRevisionsCount !== isoRevisions.length) {
+      source = "iso_revision";
+      summary = `Garuda ISO revision history updated (${isoRevisions.length} revision(s) stored).`;
+    } else if (JSON.stringify(prev.vmwareSummary) !== JSON.stringify(vmwareManualSummary)) {
+      source = "vmware_phone";
+      summary = vmwareManualSummary
+        ? `VMware & Phone Bridge updated (${vmwareManualSummary.activeVmName}, ${vmwareManualSummary.phoneBridge.mode} @ ${vmwareManualSummary.phoneBridge.hostAddress}).`
+        : "VMware & Phone Bridge profile updated.";
+    }
+
+    const now = new Date().toISOString();
+    const nextEntry: ManualChangeEntry = {
+      id: `man_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      revision: manualRevision,
+      source,
+      summary,
+      updatedAt: now,
+    };
+
+    prevManualSnapshotRef.current = {
+      digest: manualRevision,
+      isoConfig: garudaIsoConfig,
+      moduleOverrides,
+      enginePolicy,
+      activeMode,
+      activeWorkspace,
+      releaseChannels,
+      isoRevisionsCount: isoRevisions.length,
+      vmwareSummary: vmwareManualSummary,
+    };
+
+    setManualLastUpdatedAt(now);
+    saveLocal("booksos_manual_last_updated", now);
+    setManualChangeLog((prevLog) => {
+      const nextLog = [nextEntry, ...prevLog].slice(0, 25);
+      saveLocal("booksos_manual_changelog", nextLog);
+      return nextLog;
+    });
+  }, [
+    manualRevision,
+    garudaIsoConfig,
+    moduleOverrides,
+    enginePolicy,
+    activeMode,
+    activeWorkspace,
+    releaseChannels,
+    isoRevisions.length,
+    vmwareManualSummary,
+  ]);
+
+  const syncManualNow = useCallback(
+    (reason?: string) => {
+      const now = new Date().toISOString();
+      const entry: ManualChangeEntry = {
+        id: `man_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        revision: manualRevision,
+        source: "system_sync",
+        summary: reason?.trim() || "Manual synchronization triggered by operator.",
+        updatedAt: now,
+      };
+      setManualLastUpdatedAt(now);
+      saveLocal("booksos_manual_last_updated", now);
+      setManualChangeLog((prevLog) => {
+        const nextLog = [entry, ...prevLog].slice(0, 25);
+        saveLocal("booksos_manual_changelog", nextLog);
+        return nextLog;
+      });
+    },
+    [manualRevision]
+  );
+
+  const liveManualMarkdown = useMemo(
+    () =>
+      buildBooksOsCompleteManual({
+        isoConfig: garudaIsoConfig,
+        moduleOverrides,
+        enginePolicy,
+        activeMode,
+        activeWorkspace,
+        releaseChannels,
+        isoRevisions,
+        recentChanges: manualChangeLog,
+        vmwareSummary: vmwareManualSummary,
+        revisionDigest: manualRevision,
+        generatedAt: manualLastUpdatedAt,
+      }),
+    [
+      garudaIsoConfig,
+      moduleOverrides,
+      enginePolicy,
+      activeMode,
+      activeWorkspace,
+      releaseChannels,
+      isoRevisions,
+      manualChangeLog,
+      vmwareManualSummary,
+      manualRevision,
+      manualLastUpdatedAt,
+    ]
+  );
+
   const value = useMemo<BooksOSContextValue>(
     () => ({
       user,
@@ -2451,6 +2714,11 @@ export function BooksOSProvider({ children }: { children: React.ReactNode }) {
       selectedBookId,
       setSelectedBookId,
       buildHandoffDeepLink,
+      manualRevision,
+      manualLastUpdatedAt,
+      manualChangeLog,
+      liveManualMarkdown,
+      syncManualNow,
     }),
     [
       user,
@@ -2548,6 +2816,11 @@ export function BooksOSProvider({ children }: { children: React.ReactNode }) {
       isOnline,
       selectedBookId,
       buildHandoffDeepLink,
+      manualRevision,
+      manualLastUpdatedAt,
+      manualChangeLog,
+      liveManualMarkdown,
+      syncManualNow,
     ]
   );
 

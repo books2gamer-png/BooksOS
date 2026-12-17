@@ -8,7 +8,7 @@ import type {
   NoteItem,
   SnapshotItem,
   TaskItem,
-} from "../types/booksos";
+} from "../types/booksos.ts";
 
 export const WALLPAPER_URL =
   "/src/assets/images/wallpaper_booksos_midnight_1797363993471.jpg";

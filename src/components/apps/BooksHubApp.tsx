@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Clock,
   Copy,
@@ -14,6 +15,7 @@ import {
   GitBranch,
   Layers,
   RefreshCw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Terminal,
@@ -22,7 +24,8 @@ import { useBooksOS } from "../../context/BooksOSContext";
 import { MODULE_REGISTRY } from "../../data/seedData";
 import { GARUDA_APP_REWIRING } from "../../data/garudaIsoSpec";
 import { DEV_APP_URL, PUBLISHED_APP_URL } from "../../utils/ecosystemControl";
-import { buildBooksOsCompleteManual } from "../../utils/manualExport";
+import { getWindowsSoftwareCatalog } from "../../data/windowsSoftwareSpec";
+import { splitManualSections } from "../../utils/manualExport";
 import { ModuleIcon } from "../shell/ModuleIcon";
 
 const CUTTLEFISH_CHECKLIST_KEY = "booksos_cuttlefish_checklist";
@@ -113,9 +116,6 @@ export function BooksHubApp() {
     isPrimaryAdmin,
     garudaIsoConfig,
     moduleOverrides,
-    enginePolicy,
-    activeMode,
-    activeWorkspace,
     pushNotification,
     ecosystemProbes,
     probingEcosystem,
@@ -123,8 +123,21 @@ export function BooksHubApp() {
     releaseChannels,
     saveReleaseRecord,
     promoteReleaseRecord,
+    manualRevision,
+    manualLastUpdatedAt,
+    manualChangeLog,
+    liveManualMarkdown,
+    syncManualNow,
   } = useBooksOS();
-  const [tab, setTab] = useState<"ecosystem" | "modules" | "garuda" | "aosp" | "releases">("ecosystem");
+  const [tab, setTab] = useState<"ecosystem" | "modules" | "garuda" | "aosp" | "windows" | "manual" | "releases">("ecosystem");
+  const [manualQuery, setManualQuery] = useState("");
+  const [manualSectionId, setManualSectionId] = useState<string>("all");
+  const [winCategory, setWinCategory] = useState<"all" | "Desktop App" | "Android & USB" | "Hypervisors" | "Gaming & Emulators">("all");
+  const windowsCatalog = getWindowsSoftwareCatalog(garudaIsoConfig.isoName);
+  const manualSections = useMemo(
+    () => splitManualSections(liveManualMarkdown),
+    [liveManualMarkdown]
+  );
   const [promoFeedback, setPromoFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [editingReleaseId, setEditingReleaseId] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState("");
@@ -159,21 +172,17 @@ export function BooksHubApp() {
   };
 
   const handleDownloadManual = () => {
-    const md = buildBooksOsCompleteManual({
-      isoConfig: garudaIsoConfig,
-      moduleOverrides,
-      enginePolicy,
-      activeMode,
-      activeWorkspace,
-    });
-    const blob = new Blob([md], { type: "text/markdown" });
+    const blob = new Blob([liveManualMarkdown], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
     link.download = "BOOKSOS_COMPLETE_MANUAL.md";
     link.click();
     URL.revokeObjectURL(url);
-    pushNotification("Manual Downloaded", "Saved BOOKSOS_COMPLETE_MANUAL.md with complete system & ISO documentation.");
+    pushNotification(
+      "Live Manual Downloaded",
+      `Saved BOOKSOS_COMPLETE_MANUAL.md (${manualRevision}).`
+    );
   };
 
   const connectedCount = ecosystemProbes.filter((p) => p.status === "connected").length;
@@ -238,8 +247,26 @@ export function BooksHubApp() {
             </button>
             <button
               type="button"
+              onClick={() => setTab("windows")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 ${
+                tab === "windows" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Windows Downloads
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("manual")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 ${
+                tab === "manual" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Instruction Manual
+            </button>
+            <button
+              type="button"
               onClick={() => setTab("releases")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 ${
                 tab === "releases" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
               }`}
             >
@@ -832,6 +859,289 @@ export function BooksHubApp() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+      {tab === "windows" && (
+        <div className="space-y-5">
+          <div className="p-5 rounded-2xl bg-slate-900/70 border border-blue-400/30 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1 max-w-2xl">
+              <h4 className="text-base font-bold text-white">
+                Windows 10/11 Downloadable App &amp; Software Center
+              </h4>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Every Windows-related app, desktop launcher, Android USB deployer, hypervisor script, and emulator package in BOOKS OS is a direct downloadable link below.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <a
+                href={`/api/downloads/Install-BooksOS-Windows-App.ps1`}
+                download="Install-BooksOS-Windows-App.ps1"
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Windows App (.ps1)</span>
+              </a>
+              <a
+                href={`/api/downloads/booksos-windows-software-suite.tar?iso=${encodeURIComponent(garudaIsoConfig.isoName)}`}
+                download="booksos-windows-software-suite.tar"
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Full Windows Suite (.tar)</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-900/80 border border-slate-700/50 w-fit">
+            {(
+              ["all", "Desktop App", "Android & USB", "Hypervisors", "Gaming & Emulators"] as const
+            ).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setWinCategory(cat)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  winCategory === cat ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                {cat === "all" ? `All Software (${windowsCatalog.length})` : cat}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {windowsCatalog
+              .filter((item) => winCategory === "all" || item.category === winCategory)
+              .map((item) => (
+                <div
+                  key={item.id}
+                  className="p-4 rounded-xl bg-slate-900/65 border border-slate-700/45 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <h5 className="text-sm font-bold text-white">{item.name}</h5>
+                      <span className="text-[11px] text-cyan-300 shrink-0">{item.category}</span>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">{item.summary}</p>
+                    {item.filename && (
+                      <div className="text-[11px] font-mono text-slate-400 truncate">
+                        {item.downloadUrl}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-400">
+                      {item.external ? "Official Windows Installer" : "Direct Server Download"}
+                    </span>
+                    {item.external ? (
+                      <a
+                        href={item.downloadUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-cyan-300 whitespace-nowrap shrink-0"
+                      >
+                        <span>Download Link</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <a
+                        href={item.downloadUrl}
+                        download={item.filename}
+                        className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download {item.filename}</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+      {tab === "manual" && (
+        <div className="space-y-5">
+          <div className="p-5 rounded-2xl bg-slate-900/70 border border-blue-400/25 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5 max-w-2xl">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-cyan-400 shrink-0" />
+                <h4 className="text-base font-bold text-white">
+                  Auto-Updated System Instruction Manual
+                </h4>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Updates automatically whenever Garuda ISO configs, module rewiring overrides, workload policies, release channels, interface modes, or VMware/Phone bridge profiles change.
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-[11px] font-mono text-slate-400">
+                <span>
+                  Revision: <strong className="text-cyan-300">{manualRevision}</strong>
+                </span>
+                <span>
+                  Last Auto-Sync: <strong className="text-slate-200">{new Date(manualLastUpdatedAt).toLocaleString()}</strong>
+                </span>
+                <span>
+                  Sections: <strong className="text-slate-200">{manualSections.length}</strong>
+                </span>
+                <span>
+                  Logged Changes: <strong className="text-slate-200">{manualChangeLog.length}</strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  syncManualNow("Manual sync triggered from BooksOS Hub");
+                  pushNotification("Instruction Manual Synced", `Verified manual revision ${manualRevision}.`);
+                }}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Sync Now</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(liveManualMarkdown);
+                    pushNotification("Manual Copied", `Copied live BOOKSOS_COMPLETE_MANUAL.md (${manualRevision}).`);
+                  } catch {
+                    // Ignore clipboard permission errors
+                  }
+                }}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-cyan-300 whitespace-nowrap shrink-0"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Markdown</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadManual}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Live (.md)</span>
+              </button>
+              <a
+                href="/api/downloads/BOOKSOS_COMPLETE_MANUAL.md"
+                download="BOOKSOS_COMPLETE_MANUAL.md"
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Server Manual (.md)</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-4 space-y-4">
+              <div className="p-4 rounded-xl bg-slate-900/65 border border-slate-700/45 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h5 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Sections ({manualSections.length})
+                  </h5>
+                  {manualSectionId !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => setManualSectionId("all")}
+                      className="text-[11px] text-cyan-300 hover:underline whitespace-nowrap shrink-0"
+                    >
+                      Show All
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
+                  <button
+                    type="button"
+                    onClick={() => setManualSectionId("all")}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                      manualSectionId === "all"
+                        ? "bg-blue-600 text-white font-semibold"
+                        : "text-slate-300 hover:bg-slate-800/80"
+                    }`}
+                  >
+                    All Sections (Full Document)
+                  </button>
+                  {manualSections.map((sec) => (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      onClick={() => setManualSectionId(sec.id)}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors truncate ${
+                        manualSectionId === sec.id
+                          ? "bg-blue-600 text-white font-semibold"
+                          : "text-slate-300 hover:bg-slate-800/80"
+                      }`}
+                    >
+                      {sec.heading}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-900/65 border border-slate-700/45 space-y-3">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  Automatic Change Feed
+                </h5>
+                {manualChangeLog.length === 0 ? (
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Baseline manual synchronized at revision <span className="font-mono text-cyan-300">{manualRevision}</span>. Any system edit will automatically append a timestamped entry here.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-800 max-h-64 overflow-y-auto pr-1">
+                    {manualChangeLog.slice(0, 12).map((entry) => (
+                      <div key={entry.id} className="py-2 first:pt-0 last:pb-0 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                          <span className="text-cyan-300 uppercase">{entry.source}</span>
+                          <span className="text-slate-500">{entry.revision}</span>
+                        </div>
+                        <p className="text-xs text-slate-200 leading-snug">{entry.summary}</p>
+                        <div className="text-[10px] font-mono text-slate-500">
+                          {new Date(entry.updatedAt).toLocaleString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="lg:col-span-8 space-y-3">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={manualQuery}
+                  onChange={(e) => setManualQuery(e.target.value)}
+                  placeholder="Filter manual sections by keyword (e.g. VMware, Windows, Garuda, Phone, AOSP)..."
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/60 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <pre className="text-xs font-mono text-slate-200 bg-slate-950/85 border border-slate-800 rounded-xl p-4 whitespace-pre-wrap leading-relaxed max-h-[540px] overflow-y-auto">
+                {(() => {
+                  const q = manualQuery.trim().toLowerCase();
+                  const activeSections = manualSections.filter((sec) => {
+                    if (manualSectionId !== "all" && sec.id !== manualSectionId) return false;
+                    if (!q) return true;
+                    return (
+                      sec.heading.toLowerCase().includes(q) ||
+                      sec.markdown.toLowerCase().includes(q)
+                    );
+                  });
+                  if (activeSections.length === 0) {
+                    return `No manual sections matched "${manualQuery.trim()}".`;
+                  }
+                  if (manualSectionId === "all" && !q) {
+                    return liveManualMarkdown;
+                  }
+                  return activeSections.map((s) => s.markdown).join("\n\n---\n\n");
+                })()}
+              </pre>
+            </div>
           </div>
         </div>
       )}

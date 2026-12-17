@@ -34,3 +34,7 @@ Every module in the BooksOS web/desktop environment maps to a native Garuda Linu
 - **Compute & Mining:** `garuda-play-compute.service` (yields immediately on emulator/game PID)
 - **Recovery & Installer:** `btrfs-progs`, `snapper`, `grub-btrfs`, `calamares` (`@`, `@home`, `@snapshots` zstd:1 layout)
 - **Security, VM Guests & Connectivity:** `ufw`, `networkmanager`, `bluez`, `virtualbox-guest-utils`, `open-vm-tools`, `qemu-guest-agent`
+- **Garuda Comfort Pack (`garuda_comfort` + `gpu_controllers`):** `flatpak` (Flathub), `discover`, `kdeconnect` (UFW `1714:1764` open), `avahi` `.local` discovery, `zram-generator`, `ananicy-cpp`, `power-profiles-daemon`, `noto-fonts-emoji`, `ark`/`okular`/`vlc`, `lutris`, 32-bit Vulkan ICDs, and `game-devices-udev`. Double-click files, NumLock on, and evening Night Light are pre-seeded in `/etc/skel/.config/`.
+- **Full Linux Workstation (`linux_devtools`):** `base-devel`, `podman` (`podman.socket` auto-enabled), `distrobox`, `openssh`, `tmux`, `neovim`, `htop`, `btop`, `fastfetch`, `curl`, `wget`, `unzip`, `p7zip`, `rsync`, `wireguard-tools`, and `man-db`, paired with `/etc/sysctl.d/99-booksos-linux.conf` (`vm.max_map_count=2147483642`, `vm.swappiness=10`, `fs.inotify.max_user_watches=524288`, `cake` + `bbr`).
+- **Optional Chaotic-AUR GUI Extras:** After first boot, run `sudo /usr/local/bin/booksos-comfort-extras.sh` to enable `[chaotic-aur]` and install `paru`, `btrfs-assistant`, `octopi`, `protonup-qt`, `heroic-games-launcher-bin`, `flatseal`, and `xpadneo-dkms`.
+

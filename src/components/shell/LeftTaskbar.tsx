@@ -49,7 +49,11 @@ export function LeftTaskbar() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const pinnedIds = [...MODULE_REGISTRY.filter((m) => m.pinned).map((m) => m.id), "vmware" as const];
+  const pinnedIds = [
+    ...MODULE_REGISTRY.filter((m) => m.pinned).map((m) => m.id),
+    "vmware" as const,
+    "linux" as const,
+  ];
   const openIds = windows.filter((w) => w.isOpen).map((w) => w.id);
   const taskbarIds = Array.from(new Set([...pinnedIds, ...openIds]));
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -140,7 +144,13 @@ export function LeftTaskbar() {
             const isOpen = Boolean(win?.isOpen);
             const isFocused = activeWindowId === id && !win?.isMinimized;
             const mod = MODULE_REGISTRY.find((m) => m.id === id);
-            const label = mod?.name ?? (id === "vmware" ? "VMware Workstation" : id);
+            const label =
+              mod?.name ??
+              (id === "vmware"
+                ? "VMware Workstation"
+                : id === "linux"
+                ? "Linux Workstation"
+                : id);
 
             return (
               <button

@@ -18,24 +18,22 @@ import { useBooksOS } from "../../context/BooksOSContext";
 import { usePWAUpdate } from "../../hooks/usePWAInstall";
 import {
   buildAndroidAdbDeployBash,
-  buildAndroidAdbDeployPowerShell,
   buildAndroidKvmLauncherScript,
   buildTermuxBooksOsScript,
-  buildVmwareFreeAndroidReadme,
   buildWaydroidBooksOsScript,
   type AndroidDeployTarget,
 } from "../../data/androidDeploySpec";
-import { buildTarArchive } from "../../utils/tarExport";
 import { PUBLISHED_APP_URL as SHARED_APP_URL } from "../../utils/ecosystemControl";
-import type { InterfaceMode, ModuleId } from "../../types/booksos";
+import type { AppWindowId, InterfaceMode } from "../../types/booksos";
 
 const HANDOFF_TARGETS: Array<{
   id: string;
   label: string;
-  moduleId: ModuleId;
+  moduleId: AppWindowId;
   mode?: InterfaceMode;
 }> = [
   { id: "hub", label: "Desktop Hub", moduleId: "hub", mode: "desktop" },
+  { id: "vmware", label: "Phone VMware", moduleId: "vmware", mode: "desktop" },
   { id: "library", label: "Reading Library", moduleId: "library", mode: "reading" },
   { id: "gaming", label: "Gaming Center", moduleId: "gaming", mode: "gaming" },
   { id: "recovery", label: "Recovery Snapshots", moduleId: "recovery", mode: "desktop" },
@@ -138,15 +136,16 @@ export function BooksMobileApp() {
     setTargetId(nextTargetId);
     const target = HANDOFF_TARGETS.find((t) => t.id === nextTargetId) ?? HANDOFF_TARGETS[0];
     const generated = buildHandoffDeepLink(target.moduleId, target.mode);
+    const viewSuffix = target.id === "vmware" ? "&view=phone" : "";
     if (nextHost === "shared") {
       try {
         const u = new URL(generated);
-        setPairingUrl(`${SHARED_APP_URL}${u.search}`);
+        setPairingUrl(`${SHARED_APP_URL}${u.search}${viewSuffix}`);
       } catch {
         setPairingUrl(SHARED_APP_URL);
       }
     } else {
-      setPairingUrl(generated);
+      setPairingUrl(`${generated}${viewSuffix}`);
     }
   };
 
@@ -241,60 +240,6 @@ export function BooksMobileApp() {
     pushNotification(
       "Deploy Script Downloaded",
       `Saved ${activeTargetMeta.filename} (VMware-free Android target).`
-    );
-  };
-
-  const handleDownloadPowerShellScript = () => {
-    const ps = buildAndroidAdbDeployPowerShell(deployOptions);
-    triggerTextDownload("deploy_android_adb.ps1", ps, "text/plain");
-    pushNotification(
-      "Windows Deployer Saved",
-      "Saved deploy_android_adb.ps1 for VMware-free Android USB sideloading."
-    );
-  };
-
-  const handleDownloadVmwareFreeKitTar = () => {
-    const tarBytes = buildTarArchive([
-      {
-        name: "deploy_android_adb.sh",
-        content: buildAndroidAdbDeployBash(deployOptions),
-        executable: true,
-      },
-      {
-        name: "deploy_android_adb.ps1",
-        content: buildAndroidAdbDeployPowerShell(deployOptions),
-      },
-      {
-        name: "deploy_termux_booksos.sh",
-        content: buildTermuxBooksOsScript(deployOptions),
-        executable: true,
-      },
-      {
-        name: "setup_waydroid_booksos.sh",
-        content: buildWaydroidBooksOsScript(deployOptions),
-        executable: true,
-      },
-      {
-        name: "launch_android_kvm.sh",
-        content: buildAndroidKvmLauncherScript(deployOptions),
-        executable: true,
-      },
-      {
-        name: "README_VMWARE_FREE_ANDROID.md",
-        content: buildVmwareFreeAndroidReadme(deployOptions),
-      },
-    ]);
-
-    const blob = new Blob([new Uint8Array(tarBytes)], { type: "application/x-tar" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "booksos-vmware-free-android-kit.tar";
-    link.click();
-    URL.revokeObjectURL(url);
-    pushNotification(
-      "VMware-Free Android Kit Exported",
-      "Saved booksos-vmware-free-android-kit.tar (ADB Bash/PS1, Termux, Waydroid, QEMU/KVM, README)."
     );
   };
 
@@ -522,6 +467,13 @@ export function BooksMobileApp() {
                 )}
                 <button
                   type="button"
+                  onClick={() => openModule("vmware")}
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 border border-blue-400/35 text-xs font-medium text-blue-100 whitespace-nowrap shrink-0"
+                >
+                  Open Phone VMware
+                </button>
+                <button
+                  type="button"
                   onClick={() => openModule("recovery")}
                   className="min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-cyan-300 whitespace-nowrap shrink-0"
                 >
@@ -540,17 +492,39 @@ export function BooksMobileApp() {
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px]">
                 <a
-                  href="https://developer.android.com/tools/releases/platform-tools"
+                  href="/api/downloads/BooksOS-Android-App.tar"
+                  download="BooksOS-Android-App.tar"
+                  className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 hover:underline whitespace-nowrap"
+                >
+                  <Download className="w-3 h-3 shrink-0" />
+                  <span>BooksOS-Android-App.tar</span>
+                </a>
+                <a
+                  href="/api/downloads/booksos-vmware-phone-app-kit.tar"
+                  download="booksos-vmware-phone-app-kit.tar"
+                  className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 hover:underline whitespace-nowrap"
+                >
+                  <Download className="w-3 h-3 shrink-0" />
+                  <span>Phone VMware Kit (.tar)</span>
+                </a>
+                <a
+                  href="https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
                 >
-                  <span>Android Platform Tools (ADB)</span>
+                  <span>Windows ADB (.zip)</span>
                   <ExternalLink className="w-3 h-3 shrink-0" />
                 </a>
-                <span className="font-mono text-slate-400">
-                  Verify APK SHA-256 before sideloading
-                </span>
+                <a
+                  href="https://developer.android.com/studio#downloads"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
+                >
+                  <span>Android Studio (Windows)</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -594,22 +568,42 @@ export function BooksMobileApp() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleDownloadPowerShellScript}
+              <a
+                href={`/api/downloads/deploy_android_adb.ps1?url=${encodeURIComponent(deployOptions.appUrl)}`}
+                download="deploy_android_adb.ps1"
+                onClick={() =>
+                  pushNotification(
+                    "Windows Deployer Download",
+                    "Downloading deploy_android_adb.ps1 for VMware-free Android USB sideloading."
+                  )
+                }
                 className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-cyan-200 whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Windows (.ps1)</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadVmwareFreeKitTar}
+              </a>
+              <a
+                href="/api/downloads/BooksOS-Android-App.tar"
+                download="BooksOS-Android-App.tar"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Android Studio App (.tar)</span>
+              </a>
+              <a
+                href={`/api/downloads/booksos-vmware-free-android-kit.tar?url=${encodeURIComponent(deployOptions.appUrl)}&androidIso=${encodeURIComponent(androidIsoName)}`}
+                download="booksos-vmware-free-android-kit.tar"
+                onClick={() =>
+                  pushNotification(
+                    "VMware-Free Android Kit Download",
+                    "Downloading booksos-vmware-free-android-kit.tar (ADB Bash/PS1, Termux, Waydroid, QEMU/KVM, README)."
+                  )
+                }
                 className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
               >
                 <Download className="w-4 h-4" />
                 <span>Download Full Kit (.tar)</span>
-              </button>
+              </a>
             </div>
           </div>
 

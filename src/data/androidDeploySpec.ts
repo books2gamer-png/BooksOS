@@ -1,5 +1,5 @@
 import { sanitizeIsoFilename } from "../lib/validation.ts";
-import { PUBLISHED_APP_URL } from "../utils/ecosystemControl.ts";
+import { PUBLISHED_APP_URL } from "../lib/appUrls.ts";
 
 export type AndroidDeployTarget = "adb_apk" | "termux" | "waydroid" | "qemu_kvm";
 

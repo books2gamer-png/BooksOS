@@ -12,7 +12,7 @@ export function UniversalSearchModal() {
     const q = query.trim().toLowerCase();
     const allApps = [
       ...MODULE_REGISTRY.map((m) => ({
-        id: m.id as "vmware" | typeof m.id,
+        id: m.id as "vmware" | "linux" | typeof m.id,
         name: m.name,
         description: m.description,
         category: m.category,
@@ -21,6 +21,12 @@ export function UniversalSearchModal() {
         id: "vmware" as const,
         name: "VMware Workstation",
         description: "Virtual machine console, UEFI boot shell, .vmx builder & Open VM Tools setup.",
+        category: "Developer Tools",
+      },
+      {
+        id: "linux" as const,
+        name: "Linux Workstation",
+        description: "Konsole terminal, systemd units, Pacman packages, Btrfs/ZRAM/sysctl tuner & Podman/Distrobox.",
         category: "Developer Tools",
       },
     ];

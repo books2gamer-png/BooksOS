@@ -14,6 +14,39 @@ import {
   validateSystemControlsArgs,
   validateWorkloadAllocationArgs,
 } from "./src/lib/validation.ts";
+import { buildTarArchive, type TarEntry } from "./src/utils/tarExport.ts";
+import {
+  buildAndroidAdbDeployBash,
+  buildAndroidAdbDeployPowerShell,
+  buildAndroidKvmLauncherScript,
+  buildTermuxBooksOsScript,
+  buildWaydroidBooksOsScript,
+} from "./src/data/androidDeploySpec.ts";
+import {
+  buildVmwareFreeAndroidKitTar,
+  buildWindowsDesktopInstallerPs1,
+  buildWindowsDesktopLauncherBat,
+  buildWindowsInternetShortcutUrl,
+  buildWindowsQemuLauncherPs1,
+  buildWindowsSoftwareSuiteTar,
+  buildWindowsToolingWingetPs1,
+  buildWindowsVirtualBoxPs1,
+  buildWindowsVmxStub,
+} from "./src/data/windowsSoftwareSpec.ts";
+import {
+  buildTermuxVmdkOnPhoneScript,
+  buildVmwarePhoneBridgeBash,
+  buildVmwarePhoneBridgePs1,
+  buildVmwarePhoneSuiteTar,
+  buildVmwareVmxPhoneRemotePatch,
+} from "./src/data/vmwarePhoneSpec.ts";
+import { DEFAULT_GARUDA_ISO_CONFIG } from "./src/data/garudaIsoSpec.ts";
+import {
+  buildFullLinuxWorkstationScript,
+  buildLinuxSysctlConf,
+  buildLinuxWorkstationKitTar,
+} from "./src/data/linuxWorkstationSpec.ts";
+import { buildBooksOsCompleteManual } from "./src/utils/manualExport.ts";
 
 dotenv.config();
 
@@ -231,7 +264,8 @@ const BOOKSOS_TOOLS = [
         selectedBundles: {
           type: "array",
           items: { type: "string" },
-          description: "Bundle IDs: core_zen, plasma_midnight, gaming_stack, play_compute, security_net, vbox_guest.",
+          description:
+            "Bundle IDs: core_zen, plasma_midnight, gaming_stack, emulators_suite, android_containers, play_compute, security_net, garuda_comfort, gpu_controllers, linux_devtools, vbox_guest, vmware_guest.",
         },
         reason: { type: "string", description: "Rationale for this ISO configuration change." },
       },
@@ -306,6 +340,32 @@ interface WorkspaceContextPayload {
   };
 }
 
+function collectDirectoryTarEntries(baseDir: string, archivePrefix: string): TarEntry[] {
+  const entries: TarEntry[] = [];
+  if (!fs.existsSync(baseDir)) return entries;
+  const skipDirs = new Set(["build", ".gradle", ".git", "node_modules", ".idea"]);
+
+  const walk = (dir: string) => {
+    const items = fs.readdirSync(dir, { withFileTypes: true });
+    for (const item of items) {
+      if (item.isDirectory()) {
+        if (skipDirs.has(item.name)) continue;
+        walk(path.join(dir, item.name));
+      } else if (item.isFile()) {
+        const fullPath = path.join(dir, item.name);
+        const rel = path.relative(baseDir, fullPath).replace(/\\/g, "/");
+        entries.push({
+          name: `${archivePrefix}/${rel}`,
+          content: fs.readFileSync(fullPath, "utf8"),
+          executable: item.name.endsWith(".sh") || item.name === "gradlew",
+        });
+      }
+    }
+  };
+  walk(baseDir);
+  return entries;
+}
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
@@ -319,6 +379,147 @@ async function startServer() {
       firebaseConfigured: Boolean(firebaseAppletConfig.projectId),
       authEnforcement: "firebase_id_token",
     });
+  });
+
+  app.get("/api/downloads/:artifact", (req, res) => {
+    const artifact = String(req.params.artifact || "").trim();
+    const qIso = typeof req.query.iso === "string" ? req.query.iso : undefined;
+    const qUrl = typeof req.query.url === "string" ? req.query.url : undefined;
+    const opts = {
+      appUrl: qUrl,
+      garudaIsoName: qIso,
+      androidIsoName: typeof req.query.androidIso === "string" ? req.query.androidIso : undefined,
+    };
+
+    const sendTextDownload = (filename: string, content: string, mime = "text/plain; charset=utf-8") => {
+      res.setHeader("Content-Type", mime);
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.setHeader("Cache-Control", "no-store");
+      return res.send(content);
+    };
+
+    const sendTarDownload = (filename: string, bytes: Uint8Array) => {
+      res.setHeader("Content-Type", "application/x-tar");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.setHeader("Cache-Control", "no-store");
+      return res.send(Buffer.from(bytes));
+    };
+
+    switch (artifact) {
+      case "booksos-windows-software-suite.tar":
+        return sendTarDownload(artifact, buildWindowsSoftwareSuiteTar(opts));
+      case "booksos-vmware-free-android-kit.tar":
+        return sendTarDownload(artifact, buildVmwareFreeAndroidKitTar(opts));
+      case "BooksOS-Android-App.tar": {
+        const androidDir = path.resolve(__dirname, "BooksOS-Android-App");
+        const entries = collectDirectoryTarEntries(androidDir, "BooksOS-Android-App");
+        if (entries.length === 0) {
+          return res.status(404).json({ error: "BooksOS-Android-App directory not found." });
+        }
+        return sendTarDownload(artifact, buildTarArchive(entries));
+      }
+      case "Install-BooksOS-Windows-App.ps1":
+        return sendTextDownload(artifact, buildWindowsDesktopInstallerPs1(opts));
+      case "Launch-BooksOS-Desktop.bat":
+        return sendTextDownload(artifact, buildWindowsDesktopLauncherBat(opts), "application/bat; charset=utf-8");
+      case "BOOKS-OS-Windows.url":
+        return sendTextDownload(artifact, buildWindowsInternetShortcutUrl(opts));
+      case "Install-Windows-Tooling.ps1":
+        return sendTextDownload(artifact, buildWindowsToolingWingetPs1());
+      case "Setup-VirtualBox-Windows.ps1":
+        return sendTextDownload(artifact, buildWindowsVirtualBoxPs1(opts));
+      case "Launch-QEMU-Windows.ps1":
+        return sendTextDownload(artifact, buildWindowsQemuLauncherPs1(opts));
+      case "booksos-garuda.vmx":
+        return sendTextDownload(artifact, buildWindowsVmxStub(opts) + "\n");
+      case "deploy_android_adb.ps1":
+        return sendTextDownload(artifact, buildAndroidAdbDeployPowerShell({ appUrl: qUrl }));
+      case "deploy_android_adb.sh":
+        return sendTextDownload(artifact, buildAndroidAdbDeployBash({ appUrl: qUrl }), "text/x-shellscript; charset=utf-8");
+      case "deploy_termux_booksos.sh":
+        return sendTextDownload(artifact, buildTermuxBooksOsScript({ appUrl: qUrl }), "text/x-shellscript; charset=utf-8");
+      case "setup_waydroid_booksos.sh":
+        return sendTextDownload(artifact, buildWaydroidBooksOsScript({ appUrl: qUrl }), "text/x-shellscript; charset=utf-8");
+      case "launch_android_kvm.sh":
+        return sendTextDownload(artifact, buildAndroidKvmLauncherScript({ androidIsoName: opts.androidIsoName }), "text/x-shellscript; charset=utf-8");
+      case "booksos-vmware-phone-app-kit.tar":
+      case "Start-VMware-Phone-Bridge.ps1":
+      case "start-vmware-phone-bridge.sh":
+      case "run-vmware-vmdk-on-phone.sh":
+      case "booksos-phone-remote.vmx": {
+        const phoneOpts = {
+          appUrl: qUrl,
+          isoName: qIso,
+          hostAddress: typeof req.query.host === "string" ? req.query.host : undefined,
+          vncPort: typeof req.query.vncPort === "string" ? Number(req.query.vncPort) : undefined,
+          vmrestPort: typeof req.query.vmrestPort === "string" ? Number(req.query.vmrestPort) : undefined,
+          novncPort: typeof req.query.novncPort === "string" ? Number(req.query.novncPort) : undefined,
+          vmxFilename: typeof req.query.vmx === "string" ? req.query.vmx : undefined,
+          vmdkFilename: typeof req.query.vmdk === "string" ? req.query.vmdk : undefined,
+          vcpus: typeof req.query.vcpus === "string" ? Number(req.query.vcpus) : undefined,
+          memoryMb: typeof req.query.memoryMb === "string" ? Number(req.query.memoryMb) : undefined,
+        };
+        if (artifact === "booksos-vmware-phone-app-kit.tar") {
+          return sendTarDownload(artifact, buildVmwarePhoneSuiteTar(phoneOpts));
+        }
+        if (artifact === "Start-VMware-Phone-Bridge.ps1") {
+          return sendTextDownload(artifact, buildVmwarePhoneBridgePs1(phoneOpts));
+        }
+        if (artifact === "start-vmware-phone-bridge.sh") {
+          return sendTextDownload(artifact, buildVmwarePhoneBridgeBash(phoneOpts), "text/x-shellscript; charset=utf-8");
+        }
+        if (artifact === "run-vmware-vmdk-on-phone.sh") {
+          return sendTextDownload(artifact, buildTermuxVmdkOnPhoneScript(phoneOpts), "text/x-shellscript; charset=utf-8");
+        }
+        return sendTextDownload(artifact, buildVmwareVmxPhoneRemotePatch(phoneOpts));
+      }
+      case "booksos-linux-workstation-kit.tar":
+      case "setup-full-linux-workstation.sh":
+      case "99-booksos-linux.conf": {
+        const parseOptBool = (val: unknown): boolean | undefined => {
+          if (val === "true" || val === "1") return true;
+          if (val === "false" || val === "0") return false;
+          return undefined;
+        };
+        const qQuantum = typeof req.query.quantum === "string" ? Number(req.query.quantum) : undefined;
+        const linuxOpts = {
+          isoName: qIso,
+          hostname: typeof req.query.hostname === "string" ? req.query.hostname : undefined,
+          username: typeof req.query.username === "string" ? req.query.username : undefined,
+          vmMaxMapCount: typeof req.query.maxMapCount === "string" ? Number(req.query.maxMapCount) : undefined,
+          vmSwappiness: typeof req.query.swappiness === "string" ? Number(req.query.swappiness) : undefined,
+          inotifyMaxWatches: typeof req.query.inotify === "string" ? Number(req.query.inotify) : undefined,
+          zramPercent: typeof req.query.zram === "string" ? Number(req.query.zram) : undefined,
+          pipewireQuantum: (qQuantum === 256 || qQuantum === 512 || qQuantum === 1024 ? qQuantum : undefined) as 256 | 512 | 1024 | undefined,
+          enablePodmanDistrobox: parseOptBool(req.query.podman),
+          enableSshHardened: parseOptBool(req.query.ssh),
+          enableFirewall: parseOptBool(req.query.firewall),
+        };
+        if (artifact === "booksos-linux-workstation-kit.tar") {
+          return sendTarDownload(artifact, buildLinuxWorkstationKitTar(linuxOpts));
+        }
+        if (artifact === "setup-full-linux-workstation.sh") {
+          return sendTextDownload(
+            artifact,
+            buildFullLinuxWorkstationScript(linuxOpts),
+            "text/x-shellscript; charset=utf-8"
+          );
+        }
+        return sendTextDownload(artifact, buildLinuxSysctlConf(linuxOpts));
+      }
+      case "BOOKSOS_COMPLETE_MANUAL.md": {
+        const manual = buildBooksOsCompleteManual({
+          isoConfig: {
+            ...DEFAULT_GARUDA_ISO_CONFIG,
+            isoName: qIso || DEFAULT_GARUDA_ISO_CONFIG.isoName,
+          },
+          appUrl: qUrl,
+        });
+        return sendTextDownload(artifact, manual, "text/markdown; charset=utf-8");
+      }
+      default:
+        return res.status(404).json({ error: `Unknown downloadable artifact: ${artifact}` });
+    }
   });
 
   app.post("/api/ai/chat", requireVerifiedFirebaseUser, async (req: AuthenticatedRequest, res) => {

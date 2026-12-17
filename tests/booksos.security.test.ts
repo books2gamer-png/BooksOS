@@ -24,7 +24,11 @@ import {
 } from "../src/data/garudaIsoSpec";
 import { INITIAL_EMULATORS } from "../src/data/seedData";
 import { DEV_APP_URL, PUBLISHED_APP_URL } from "../src/utils/ecosystemControl";
-import { buildBooksOsCompleteManual } from "../src/utils/manualExport";
+import {
+  buildBooksOsCompleteManual,
+  computeManualSyncDigest,
+  splitManualSections,
+} from "../src/utils/manualExport";
 import {
   buildAndroidAdbDeployBash,
   buildAndroidAdbDeployPowerShell,
@@ -33,6 +37,31 @@ import {
   buildWaydroidBooksOsScript,
   normalizeAndroidDeployOptions,
 } from "../src/data/androidDeploySpec";
+import {
+  buildVmwareFreeAndroidKitTar,
+  buildWindowsDesktopInstallerPs1,
+  buildWindowsDesktopLauncherBat,
+  buildWindowsInternetShortcutUrl,
+  buildWindowsSoftwareSuiteTar,
+  getWindowsSoftwareCatalog,
+} from "../src/data/windowsSoftwareSpec";
+import {
+  buildPhoneVmwareDeepLink,
+  buildTermuxVmdkOnPhoneScript,
+  buildVmwarePhoneBridgeBash,
+  buildVmwarePhoneBridgePs1,
+  buildVmwarePhoneSuiteTar,
+  buildVmwareVmxPhoneRemotePatch,
+  normalizeVmwarePhoneConfig,
+} from "../src/data/vmwarePhoneSpec";
+import {
+  buildFullLinuxWorkstationScript,
+  buildLinuxPackagesInstallScript,
+  buildLinuxSysctlConf,
+  buildLinuxWorkstationKitTar,
+  LINUX_SERVICE_CATALOG,
+  normalizeLinuxWorkstationProfile,
+} from "../src/data/linuxWorkstationSpec";
 
 function toBase64Url(input: Buffer | string): string {
   return Buffer.from(input)
@@ -504,5 +533,229 @@ describe("Garuda ISO manifest, portable snapshot, and release channel gates", ()
       { name: "launch_android_kvm.sh", content: kvm, executable: true },
     ]);
     assert.equal(tarBytes.length % 512, 0);
+  });
+
+  test("generates Windows downloadable apps, catalog links, and sanitized TAR software suites", () => {
+    const catalog = getWindowsSoftwareCatalog("booksos-garuda-gaming-1.0-x86_64.iso");
+    assert.equal(catalog.length, 22);
+    for (const item of catalog) {
+      if (item.external) {
+        assert.match(item.downloadUrl, /^https:\/\/.+/);
+      } else {
+        assert.ok(item.downloadUrl.startsWith("/api/downloads/"), `${item.id} missing /api/downloads/`);
+        assert.ok(Boolean(item.filename), `${item.id} missing filename`);
+      }
+    }
+
+    const ps1 = buildWindowsDesktopInstallerPs1({ appUrl: "javascript:alert(1)" });
+    const bat = buildWindowsDesktopLauncherBat({ appUrl: "javascript:alert(1)" });
+    const urlFile = buildWindowsInternetShortcutUrl({ appUrl: "javascript:alert(1)" });
+    assert.ok(!ps1.includes("javascript:alert(1)"));
+    assert.ok(ps1.includes(PUBLISHED_APP_URL));
+    assert.ok(bat.includes(PUBLISHED_APP_URL));
+    assert.ok(urlFile.includes(`URL=${PUBLISHED_APP_URL}`));
+
+    const winSuiteTar = buildWindowsSoftwareSuiteTar({
+      appUrl: PUBLISHED_APP_URL,
+      garudaIsoName: "booksos-garuda-gaming-1.0-x86_64.iso",
+    });
+    assert.equal(winSuiteTar.length % 512, 0);
+    assert.equal(new TextDecoder().decode(winSuiteTar.slice(257, 262)), "ustar");
+
+    const androidKitTar = buildVmwareFreeAndroidKitTar({
+      appUrl: PUBLISHED_APP_URL,
+      androidIsoName: "bliss-os.iso",
+    });
+    assert.equal(androidKitTar.length % 512, 0);
+    assert.equal(new TextDecoder().decode(androidKitTar.slice(257, 262)), "ustar");
+  });
+
+  test("generates sanitized Phone VMware bridge configs, Termux VMDK runner, and TAR suite", () => {
+    const normalized = normalizeVmwarePhoneConfig({
+      hostAddress: "192.168.1.55; rm -rf /",
+      vncPort: 7000,
+      novncPort: 22,
+      vmrestPort: 8697,
+      vmdkFilename: "../../bad disk",
+      vmxFilename: "guest",
+      appUrl: "javascript:alert(1)",
+      vcpus: 64,
+      memoryMb: 512,
+    });
+
+    assert.equal(normalized.hostAddress, "192.168.1.55rm-rf");
+    assert.equal(normalized.vncPort, 5999);
+    assert.equal(normalized.novncPort, 1024);
+    assert.equal(normalized.vcpus, 16);
+    assert.equal(normalized.memoryMb, 1024);
+    assert.equal(normalized.appUrl, PUBLISHED_APP_URL);
+    assert.ok(normalized.vmdkFilename.endsWith(".vmdk"));
+    assert.ok(!normalized.vmdkFilename.includes(".."));
+    assert.equal(normalized.vmxFilename, "guest.vmx");
+
+    assert.equal(buildPhoneVmwareDeepLink(normalized), `${PUBLISHED_APP_URL}/?module=vmware&view=phone`);
+
+    const vmxPatch = buildVmwareVmxPhoneRemotePatch({ vncPort: 5902 });
+    assert.ok(vmxPatch.includes('RemoteDisplay.vnc.enabled = "TRUE"'));
+    assert.ok(vmxPatch.includes('RemoteDisplay.vnc.port = "5902"'));
+
+    const winBridge = buildVmwarePhoneBridgePs1({ vncPort: 5900, vmrestPort: 8697 });
+    assert.ok(winBridge.includes("vmrest.exe"));
+    assert.ok(winBridge.includes("RemoteDisplay.vnc.enabled"));
+
+    const nixBridge = buildVmwarePhoneBridgeBash({ vncPort: 5900, novncPort: 6080 });
+    assert.ok(nixBridge.includes("websockify"));
+    assert.ok(nixBridge.includes("vmrest"));
+
+    const termuxVmdk = buildTermuxVmdkOnPhoneScript({ vmdkFilename: "booksos-garuda.vmdk" });
+    assert.ok(termuxVmdk.includes("qemu-system-x86_64"));
+    assert.ok(termuxVmdk.includes("format=vmdk"));
+
+    const phoneTar = buildVmwarePhoneSuiteTar({ hostAddress: "100.64.0.12" });
+    assert.equal(phoneTar.length % 512, 0);
+    assert.equal(new TextDecoder().decode(phoneTar.slice(257, 262)), "ustar");
+  });
+
+  test("automatically recomputes manual revision digest and renders live change log, Windows links, and Phone VMware docs", () => {
+    const baseDigest1 = computeManualSyncDigest();
+    const baseDigest2 = computeManualSyncDigest();
+    assert.equal(baseDigest1, baseDigest2);
+    assert.match(baseDigest1, /^rev-[a-f0-9]{12}$/);
+
+    const isoChangedDigest = computeManualSyncDigest({
+      isoConfig: {
+        ...DEFAULT_GARUDA_ISO_CONFIG,
+        isoName: "booksos-garuda-updated-2.0.iso",
+      },
+    });
+    assert.notEqual(isoChangedDigest, baseDigest1);
+
+    const modeChangedDigest = computeManualSyncDigest({ activeMode: "gaming" });
+    assert.notEqual(modeChangedDigest, baseDigest1);
+
+    const phoneChangedDigest = computeManualSyncDigest({
+      vmwareSummary: {
+        vmCount: 3,
+        activeVmName: "BOOKS OS — Garuda Gaming 1.0",
+        activeVmVcpus: 6,
+        activeVmMemoryMb: 12288,
+        remoteVncEnabled: true,
+        remoteVncPort: 5905,
+        phoneBridge: normalizeVmwarePhoneConfig({ hostAddress: "100.64.0.44", vncPort: 5905 }),
+      },
+    });
+    assert.notEqual(phoneChangedDigest, baseDigest1);
+
+    const liveManual = buildBooksOsCompleteManual({
+      isoConfig: {
+        ...DEFAULT_GARUDA_ISO_CONFIG,
+        isoName: "booksos-garuda-updated-2.0.iso",
+      },
+      activeMode: "gaming",
+      recentChanges: [
+        {
+          id: "man_test_1",
+          revision: isoChangedDigest,
+          source: "garuda_iso",
+          summary: "Updated ISO filename to booksos-garuda-updated-2.0.iso.",
+          updatedAt: "2026-12-17T12:00:00.000Z",
+        },
+      ],
+    });
+
+    assert.ok(liveManual.includes("Phone VMware App & Host Bridge"));
+    assert.ok(liveManual.includes("/api/downloads/booksos-vmware-phone-app-kit.tar"));
+    assert.ok(liveManual.includes("Windows 10/11 Downloadable App & Software Center"));
+    assert.ok(liveManual.includes("BooksOS-Firmware/device/booksos/generic/"));
+    assert.ok(!liveManual.includes("init_aosp.sh"));
+    assert.ok(liveManual.includes("Updated ISO filename to booksos-garuda-updated-2.0.iso."));
+
+    const sections = splitManualSections(liveManual);
+    assert.ok(sections.length >= 12);
+  });
+
+  test("includes Garuda Comfort Pack and Plug-and-Play GPU/Controller bundles by default", () => {
+    const toolValidation = validateGarudaIsoUpdateArgs({
+      selectedBundles: ["core_zen", "plasma_midnight", "garuda_comfort", "gpu_controllers"],
+      reason: "Enable everyday comfort, KDE Connect, ZRAM, and 32-bit Vulkan",
+    });
+    assert.equal(toolValidation.ok, true);
+
+    const exported = buildIsoConfigExport(
+      DEFAULT_GARUDA_ISO_CONFIG,
+      {},
+      "/dev/nvme0n1",
+      "booksuser",
+      "booksos-station"
+    );
+    assert.ok(exported.selectedBundles.includes("garuda_comfort"));
+    assert.ok(exported.selectedBundles.includes("gpu_controllers"));
+    assert.ok(exported.packages.includes("kdeconnect"));
+    assert.ok(exported.packages.includes("zram-generator"));
+    assert.ok(exported.packages.includes("lib32-vulkan-icd-loader"));
+    assert.ok(exported.packages.includes("game-devices-udev"));
+
+    const preflight = validateGarudaManifestPreflight(DEFAULT_GARUDA_ISO_CONFIG, {});
+    assert.equal(preflight.ok, true);
+    const comfortCheck = preflight.checks.find((c) => c.id === "garuda_comfort");
+    assert.equal(comfortCheck?.severity, "pass");
+  });
+
+  test("validates linux_devtools bundle and builds sanitized Linux Workstation sysctl, scripts, and USTAR tar kit", () => {
+    const toolValidation = validateGarudaIsoUpdateArgs({
+      selectedBundles: ["core_zen", "plasma_midnight", "linux_devtools"],
+      reason: "Enable full Linux CLI, Podman, Distrobox, SSH, and developer tooling",
+    });
+    assert.equal(toolValidation.ok, true);
+    assert.ok(DEFAULT_GARUDA_ISO_CONFIG.selectedBundles.includes("linux_devtools"));
+
+    const exported = buildIsoConfigExport(
+      DEFAULT_GARUDA_ISO_CONFIG,
+      {},
+      "/dev/nvme0n1",
+      "booksuser",
+      "booksos-station"
+    );
+    assert.ok(exported.packages.includes("podman"));
+    assert.ok(exported.packages.includes("distrobox"));
+    assert.ok(exported.packages.includes("neovim"));
+    assert.ok(exported.packages.includes("wireguard-tools"));
+
+    const normalized = normalizeLinuxWorkstationProfile({
+      hostname: "my-box; rm -rf /",
+      username: "alice$()",
+      vmMaxMapCount: 100,
+      vmSwappiness: 500,
+      inotifyMaxWatches: 99999999,
+      zramPercent: 10,
+      pipewireQuantum: 256,
+      enableSshHardened: true,
+    });
+    assert.equal(normalized.hostname, "my-boxrm-rf");
+    assert.equal(normalized.username, "alice");
+    assert.equal(normalized.vmMaxMapCount, 65530);
+    assert.equal(normalized.vmSwappiness, 100);
+    assert.equal(normalized.inotifyMaxWatches, 1048576);
+    assert.equal(normalized.zramPercent, 25);
+    assert.equal(normalized.pipewireQuantum, 256);
+
+    const sysctl = buildLinuxSysctlConf(normalized);
+    assert.ok(sysctl.includes("vm.max_map_count = 65530"));
+    assert.ok(sysctl.includes("net.ipv4.tcp_congestion_control = bbr"));
+
+    const setupSh = buildFullLinuxWorkstationScript(normalized);
+    assert.ok(setupSh.includes("default.clock.quantum = 256"));
+    assert.ok(setupSh.includes("podman.socket"));
+    assert.ok(setupSh.includes("systemctl enable --now sshd.service"));
+
+    const pkgSh = buildLinuxPackagesInstallScript(["fastfetch", "podman", "invalid;pkg"]);
+    assert.ok(pkgSh.includes("pacman -Syu --needed --noconfirm fastfetch podman"));
+    assert.ok(!pkgSh.includes("invalid;pkg"));
+
+    assert.ok(LINUX_SERVICE_CATALOG.some((s) => s.unit === "podman.socket"));
+
+    const kitTar = buildLinuxWorkstationKitTar({ hostname: "booksos-dev", pipewireQuantum: 512 });
+    assert.equal(kitTar.length % 512, 0);
+    assert.equal(new TextDecoder().decode(kitTar.slice(257, 262)), "ustar");
   });
 });

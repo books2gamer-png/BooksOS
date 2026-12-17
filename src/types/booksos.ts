@@ -13,7 +13,7 @@ export type ModuleId =
   | "installer"
   | "assistant";
 
-export type AppWindowId = ModuleId | "vmware";
+export type AppWindowId = ModuleId | "vmware" | "linux" | "system_mods";
 
 export type InterfaceMode = "desktop" | "gaming" | "reading" | "productivity";
 
@@ -26,6 +26,44 @@ export interface EnginePolicy {
   thermalLimitC: number;
   batteryGuardMin: number;
   computeAuthorized: boolean;
+}
+
+export interface LinuxWorkstationProfile {
+  hostname: string;
+  username: string;
+  vmMaxMapCount: number;
+  vmSwappiness: number;
+  inotifyMaxWatches: number;
+  zramPercent: number;
+  pipewireQuantum: 256 | 512 | 1024;
+  enablePodmanDistrobox: boolean;
+  enableSshHardened: boolean;
+  enableFirewall: boolean;
+}
+
+export interface SystemModificationsConfig {
+  accentTheme: "cobalt" | "cyan" | "emerald" | "violet" | "amber";
+  glassOpacity: number;
+  blurStrengthPx: number;
+  cornerRadius: "sharp" | "rounded" | "pill";
+  uiDensity: "compact" | "comfortable";
+  nightLightEnabled: boolean;
+  nightLightWarmth: number;
+  reduceAnimations: boolean;
+  showTopToolbar: boolean;
+  toolbarPosition: "top" | "bottom";
+  snapGapPx: number;
+  doNotDisturb: boolean;
+  grubTimeoutSec: number;
+  grubDefaultEntry: "booksos-zen" | "booksos-lts" | "booksos-snapshot" | "uefi-firmware";
+  ioScheduler: "bfq" | "mq-deadline" | "kyber" | "none";
+  cpuGovernor: "performance" | "schedutil" | "powersave";
+  mitigationsMode: "auto" | "off_performance";
+  btrfsCompression: "zstd:1" | "zstd:3" | "lzo" | "none";
+  enableEarlyOom: boolean;
+  enableWaylandTearing: boolean;
+  enableGameModeAuto: boolean;
+  customEnvVars: string;
 }
 
 export interface BookItem {
@@ -175,6 +213,20 @@ export type AiPendingConfirmation =
       instructions?: string;
       isoMountPath?: string;
       reason: string;
+    }
+  | {
+      type: "linux_workstation_profile";
+      hostname?: string;
+      username?: string;
+      vmMaxMapCount?: number;
+      vmSwappiness?: number;
+      inotifyMaxWatches?: number;
+      zramPercent?: number;
+      pipewireQuantum?: 256 | 512 | 1024;
+      enablePodmanDistrobox?: boolean;
+      enableSshHardened?: boolean;
+      enableFirewall?: boolean;
+      reason: string;
     };
 
 export interface AiChatMessage {
@@ -260,4 +312,23 @@ export interface EcosystemProbeItem {
   status: IntegrationProbeStatus;
   evidence: string;
   verifiedAt: string;
+}
+
+export interface ManualChangeEntry {
+  id: string;
+  revision: string;
+  source:
+    | "garuda_iso"
+    | "module_rewire"
+    | "engine_policy"
+    | "interface_mode"
+    | "workspace"
+    | "release_channel"
+    | "vmware_phone"
+    | "linux_workstation"
+    | "system_mods"
+    | "iso_revision"
+    | "system_sync";
+  summary: string;
+  updatedAt: string;
 }

@@ -162,6 +162,64 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidLinuxWorkstationProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'hostname', 'username', 'vmMaxMapCount', 'vmSwappiness', 'inotifyMaxWatches', 'zramPercent', 'pipewireQuantum', 'enablePodmanDistrobox', 'enableSshHardened', 'enableFirewall', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'hostname', 'username', 'vmMaxMapCount', 'vmSwappiness', 'inotifyMaxWatches', 'zramPercent', 'pipewireQuantum', 'enablePodmanDistrobox', 'enableSshHardened', 'enableFirewall', 'updatedAt'])
+        && data.ownerId == userId
+        && data.hostname is string && data.hostname.size() >= 1 && data.hostname.size() <= 48 && data.hostname.matches('^[a-zA-Z0-9][a-zA-Z0-9_\\-]{0,47}$')
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 48 && data.username.matches('^[a-zA-Z0-9][a-zA-Z0-9_\\-]{0,47}$')
+        && data.vmMaxMapCount is int && data.vmMaxMapCount >= 65530 && data.vmMaxMapCount <= 2147483642
+        && data.vmSwappiness is int && data.vmSwappiness >= 1 && data.vmSwappiness <= 100
+        && data.inotifyMaxWatches is int && data.inotifyMaxWatches >= 65536 && data.inotifyMaxWatches <= 1048576
+        && data.zramPercent is int && data.zramPercent >= 25 && data.zramPercent <= 100
+        && data.pipewireQuantum is int && data.pipewireQuantum in [256, 512, 1024]
+        && data.enablePodmanDistrobox is bool
+        && data.enableSshHardened is bool
+        && data.enableFirewall is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSystemModifications(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'accentTheme', 'glassOpacity', 'blurStrengthPx', 'cornerRadius', 'uiDensity',
+          'nightLightEnabled', 'nightLightWarmth', 'reduceAnimations', 'showTopToolbar', 'toolbarPosition',
+          'snapGapPx', 'doNotDisturb', 'grubTimeoutSec', 'grubDefaultEntry', 'ioScheduler', 'cpuGovernor',
+          'mitigationsMode', 'btrfsCompression', 'enableEarlyOom', 'enableWaylandTearing', 'enableGameModeAuto',
+          'customEnvVars', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'accentTheme', 'glassOpacity', 'blurStrengthPx', 'cornerRadius', 'uiDensity',
+          'nightLightEnabled', 'nightLightWarmth', 'reduceAnimations', 'showTopToolbar', 'toolbarPosition',
+          'snapGapPx', 'doNotDisturb', 'grubTimeoutSec', 'grubDefaultEntry', 'ioScheduler', 'cpuGovernor',
+          'mitigationsMode', 'btrfsCompression', 'enableEarlyOom', 'enableWaylandTearing', 'enableGameModeAuto',
+          'customEnvVars', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.accentTheme in ['cobalt', 'cyan', 'emerald', 'violet', 'amber']
+        && data.glassOpacity is int && data.glassOpacity >= 45 && data.glassOpacity <= 95
+        && data.blurStrengthPx is int && data.blurStrengthPx >= 8 && data.blurStrengthPx <= 32
+        && data.cornerRadius in ['sharp', 'rounded', 'pill']
+        && data.uiDensity in ['compact', 'comfortable']
+        && data.nightLightEnabled is bool
+        && data.nightLightWarmth is int && data.nightLightWarmth >= 0 && data.nightLightWarmth <= 60
+        && data.reduceAnimations is bool
+        && data.showTopToolbar is bool
+        && data.toolbarPosition in ['top', 'bottom']
+        && data.snapGapPx is int && data.snapGapPx >= 4 && data.snapGapPx <= 24
+        && data.doNotDisturb is bool
+        && data.grubTimeoutSec is int && data.grubTimeoutSec >= 0 && data.grubTimeoutSec <= 30
+        && data.grubDefaultEntry in ['booksos-zen', 'booksos-lts', 'booksos-snapshot', 'uefi-firmware']
+        && data.ioScheduler in ['bfq', 'mq-deadline', 'kyber', 'none']
+        && data.cpuGovernor in ['performance', 'schedutil', 'powersave']
+        && data.mitigationsMode in ['auto', 'off_performance']
+        && data.btrfsCompression in ['zstd:1', 'zstd:3', 'lzo', 'none']
+        && data.enableEarlyOom is bool
+        && data.enableWaylandTearing is bool
+        && data.enableGameModeAuto is bool
+        && data.customEnvVars is string && data.customEnvVars.size() <= 2000
+        && data.updatedAt is timestamp;
+    }
+
     function isValidAdminRecord(data, adminUid) {
       return data.keys().hasAll(['uid', 'role', 'createdAt'])
         && data.keys().hasOnly(['uid', 'role', 'label', 'createdAt'])
@@ -461,6 +519,40 @@ service cloud.firestore {
         allow create: if isValidId(eventId) && isVerifiedOwner(userId)
           && isValidUserAuditEvent(incoming(), userId)
           && incoming().createdAt == request.time;
+      }
+
+      match /linuxProfiles/{profileId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(profileId) && isOwner(userId);
+        allow create: if isValidId(profileId) && isVerifiedOwner(userId)
+          && isValidLinuxWorkstationProfile(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(profileId) && isVerifiedOwner(userId)
+          && isValidLinuxWorkstationProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['hostname', 'username', 'vmMaxMapCount', 'vmSwappiness', 'inotifyMaxWatches', 'zramPercent', 'pipewireQuantum', 'enablePodmanDistrobox', 'enableSshHardened', 'enableFirewall', 'updatedAt']);
+        allow delete: if isValidId(profileId) && isVerifiedOwner(userId);
+      }
+
+      match /systemMods/{modId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(modId) && isOwner(userId);
+        allow create: if isValidId(modId) && isVerifiedOwner(userId)
+          && isValidSystemModifications(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(modId) && isVerifiedOwner(userId)
+          && isValidSystemModifications(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'accentTheme', 'glassOpacity', 'blurStrengthPx', 'cornerRadius', 'uiDensity',
+            'nightLightEnabled', 'nightLightWarmth', 'reduceAnimations', 'showTopToolbar', 'toolbarPosition',
+            'snapGapPx', 'doNotDisturb', 'grubTimeoutSec', 'grubDefaultEntry', 'ioScheduler', 'cpuGovernor',
+            'mitigationsMode', 'btrfsCompression', 'enableEarlyOom', 'enableWaylandTearing', 'enableGameModeAuto',
+            'customEnvVars', 'updatedAt'
+          ]);
+        allow delete: if isValidId(modId) && isVerifiedOwner(userId);
       }
     }
   }

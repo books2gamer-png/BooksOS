@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CheckCircle2, Copy, ExternalLink, Gamepad2, Layers, Play, Search, ShieldAlert, Star, Upload } from "lucide-react";
+import { CheckCircle2, Copy, Download, ExternalLink, Gamepad2, Layers, Play, Search, ShieldAlert, Star, Upload } from "lucide-react";
 import { useBooksOS } from "../../context/BooksOSContext";
 import type { EmulatorEntry, GameItem } from "../../types/booksos";
 
@@ -310,6 +310,14 @@ export function GamingCenterApp() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <a
+                href="/api/downloads/Install-Windows-Tooling.ps1"
+                download="Install-Windows-Tooling.ps1"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Windows Winget (.ps1)</span>
+              </a>
               <button
                 type="button"
                 onClick={() => openModule("installer")}

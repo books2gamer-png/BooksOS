@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Terminal,
   Wifi,
   CheckSquare,
   RotateCcw,
@@ -48,6 +49,8 @@ export function ModuleIcon({ id, className = "w-5 h-5" }: { id: AppWindowId; cla
       return <Layers className={className} />;
     case "vmware":
       return <MonitorPlay className={className} />;
+    case "linux":
+      return <Terminal className={className} />;
     default:
       return <Sparkles className={className} />;
   }

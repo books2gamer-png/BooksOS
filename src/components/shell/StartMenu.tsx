@@ -37,7 +37,7 @@ export function StartMenu() {
   const filteredModules = useMemo(() => {
     const entries = [
       ...MODULE_REGISTRY.map((m) => ({
-        id: m.id as "vmware" | typeof m.id,
+        id: m.id as "vmware" | "linux" | typeof m.id,
         name: m.name,
         category: m.category,
         description: m.description,
@@ -49,6 +49,14 @@ export function StartMenu() {
         category: "Developer Tools" as const,
         description:
           "Virtual machine console, simulated Garuda/Android guest boot shell, hardware editor, and .vmx exporter for VMware Workstation, Fusion & ESXi.",
+        isCoreModule: false,
+      },
+      {
+        id: "linux" as const,
+        name: "Linux Workstation",
+        category: "Developer Tools" as const,
+        description:
+          "Interactive Konsole shell, systemd services, Arch/Garuda packages, Btrfs/ZRAM/sysctl tuning, and Podman/Distrobox container toolkit.",
         isCoreModule: false,
       },
     ];

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
 import {
   CheckCircle2,
   Copy,
@@ -6,13 +7,17 @@ import {
   Download,
   ExternalLink,
   HardDrive,
+  Keyboard,
   MonitorPlay,
+  MousePointerClick,
   Network,
   Pause,
   Play,
   Plus,
   Power,
+  QrCode,
   RotateCcw,
+  Send,
   Smartphone,
   Terminal,
   Trash2,
@@ -20,6 +25,16 @@ import {
 } from "lucide-react";
 import { useBooksOS } from "../../context/BooksOSContext";
 import { buildAndroidKvmLauncherScript } from "../../data/androidDeploySpec";
+import {
+  buildPhoneVmwareDeepLink,
+  buildTermuxVmdkOnPhoneScript,
+  buildVmwarePhoneBridgeBash,
+  buildVmwarePhoneBridgePs1,
+  normalizeVmwarePhoneConfig,
+  type VmwarePhoneBridgeConfig,
+  type VmwarePhoneMode,
+} from "../../data/vmwarePhoneSpec";
+import { PUBLISHED_APP_URL } from "../../lib/appUrls";
 import { sanitizeIsoFilename } from "../../lib/validation";
 
 type VmPowerState = "off" | "booting" | "running" | "suspended";
@@ -39,6 +54,8 @@ interface VmwareProfile {
   nestedVirt: boolean;
   networkMode: VmNetworkMode;
   sharedClipboard: boolean;
+  remoteVncEnabled?: boolean;
+  remoteVncPort?: number;
   powerState: VmPowerState;
   resolution: string;
   notes: string;
@@ -46,6 +63,7 @@ interface VmwareProfile {
 }
 
 const VMWARE_STORAGE_KEY = "booksos_vmware_vms";
+const VMWARE_PHONE_STORAGE_KEY = "booksos_vmware_phone_cfg";
 
 function buildDefaultVms(garudaIsoName: string): VmwareProfile[] {
   return [
@@ -138,6 +156,12 @@ function generateCustomVmx(vm: VmwareProfile): string {
     `sound.autoDetect = "TRUE"`,
     `isolation.tools.copy.disable = "${vm.sharedClipboard ? "FALSE" : "TRUE"}"`,
     `isolation.tools.paste.disable = "${vm.sharedClipboard ? "FALSE" : "TRUE"}"`,
+    ...(vm.remoteVncEnabled
+      ? [
+          `RemoteDisplay.vnc.enabled = "TRUE"`,
+          `RemoteDisplay.vnc.port = "${vm.remoteVncPort ?? 5900}"`,
+        ]
+      : []),
   ].join("\n");
 }
 
@@ -207,7 +231,13 @@ export function VmwareApp() {
   });
 
   const [selectedVmId, setSelectedVmId] = useState<string>(() => vms[0]?.id ?? "vm_booksos_garuda");
-  const [viewTab, setViewTab] = useState<"console" | "terminal" | "hardware" | "tools">("console");
+  const [viewTab, setViewTab] = useState<"console" | "phone" | "terminal" | "hardware" | "tools">(() => {
+    if (typeof window !== "undefined") {
+      const view = new URLSearchParams(window.location.search).get("view");
+      if (view === "phone") return "phone";
+    }
+    return "console";
+  });
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newVmName, setNewVmName] = useState("");
   const [newVmIso, setNewVmIso] = useState(garudaIsoConfig.isoName);
@@ -223,7 +253,28 @@ export function VmwareApp() {
     "Type a command below (e.g. systemd-detect-virt, systemctl status vmtoolsd, lsblk -f)",
   ]);
 
+  // Phone VMware Bridge & Touch Controller State
+  const [phoneCfg, setPhoneCfg] = useState<VmwarePhoneBridgeConfig>(() => {
+    try {
+      const raw = localStorage.getItem(VMWARE_PHONE_STORAGE_KEY);
+      if (raw) {
+        return normalizeVmwarePhoneConfig(JSON.parse(raw) as Partial<VmwarePhoneBridgeConfig>);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return normalizeVmwarePhoneConfig({
+      appUrl: PUBLISHED_APP_URL,
+      isoName: garudaIsoConfig.isoName,
+    });
+  });
+  const [phoneQrUrl, setPhoneQrUrl] = useState("");
+  const [trackpadPos, setTrackpadPos] = useState<{ x: number; y: number }>({ x: 50, y: 50 });
+  const [lastTouchAction, setLastTouchAction] = useState<string>("Touch pad ready for pointer input");
+  const [phoneTextInput, setPhoneTextInput] = useState("");
+
   const bootTimerRef = useRef<number | null>(null);
+  const manualSyncMountedRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -232,6 +283,34 @@ export function VmwareApp() {
       // Ignore quota errors
     }
   }, [vms]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VMWARE_PHONE_STORAGE_KEY, JSON.stringify(phoneCfg));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [phoneCfg]);
+
+  const phoneConsoleUrl = useMemo(() => buildPhoneVmwareDeepLink(phoneCfg), [phoneCfg]);
+
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(phoneConsoleUrl, {
+      width: 168,
+      margin: 1,
+      color: { dark: "#0f172a", light: "#ffffff" },
+    })
+      .then((url) => {
+        if (active) setPhoneQrUrl(url);
+      })
+      .catch(() => {
+        if (active) setPhoneQrUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [phoneConsoleUrl]);
 
   useEffect(() => {
     return () => {
@@ -245,6 +324,34 @@ export function VmwareApp() {
     () => vms.find((v) => v.id === selectedVmId) ?? vms[0],
     [selectedVmId, vms]
   );
+
+  useEffect(() => {
+    if (!manualSyncMountedRef.current) {
+      manualSyncMountedRef.current = true;
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent("booksos:manual-sync", {
+        detail: {
+          vmCount: vms.length,
+          activeVmName: activeVm.name,
+          activeVmVcpus: activeVm.vcpus,
+          activeVmMemoryMb: activeVm.memoryMb,
+          remoteVncEnabled: Boolean(activeVm.remoteVncEnabled),
+          remoteVncPort: activeVm.remoteVncPort ?? phoneCfg.vncPort,
+          phoneBridge: phoneCfg,
+        },
+      })
+    );
+  }, [
+    vms.length,
+    activeVm.name,
+    activeVm.vcpus,
+    activeVm.memoryMb,
+    activeVm.remoteVncEnabled,
+    activeVm.remoteVncPort,
+    phoneCfg,
+  ]);
 
   const updateActiveVm = (patch: Partial<VmwareProfile>) => {
     setVms((prev) => prev.map((v) => (v.id === activeVm.id ? { ...v, ...patch } : v)));
@@ -683,6 +790,7 @@ export function VmwareApp() {
             {(
               [
                 ["console", "Console Display"],
+                ["phone", "Phone VM App"],
                 ["terminal", "Boot Log & Guest Shell"],
                 ["hardware", "Hardware & .vmx"],
                 ["tools", "Open VM Tools"],
@@ -692,7 +800,7 @@ export function VmwareApp() {
                 key={tabId}
                 type="button"
                 onClick={() => setViewTab(tabId)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   viewTab === tabId ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
                 }`}
               >
@@ -861,6 +969,411 @@ export function VmwareApp() {
           </div>
         )}
 
+        {viewTab === "phone" && (
+          <div className="space-y-4">
+            {/* Phone Mode Selector & Quick Links */}
+            <div className="p-4 md:p-5 rounded-2xl bg-slate-900/75 border border-blue-400/30 flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1 max-w-xl">
+                <h4 className="text-base font-bold text-white">
+                  Use VMware Software on Your Phone
+                </h4>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Control your desktop VMware Workstation / Player / ESXi guests from your phone over Wi-Fi or Tailscale (VNC, noVNC, vmrest, VMRC), or run a VMware <span className="font-mono text-cyan-300">.vmdk</span> virtual disk directly on Android in Termux.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <a
+                  href={`/api/downloads/booksos-vmware-phone-app-kit.tar?host=${encodeURIComponent(phoneCfg.hostAddress)}&vncPort=${phoneCfg.vncPort}&vmrestPort=${phoneCfg.vmrestPort}&novncPort=${phoneCfg.novncPort}&iso=${encodeURIComponent(activeVm.isoFile)}`}
+                  download="booksos-vmware-phone-app-kit.tar"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Phone VM Kit (.tar)</span>
+                </a>
+                <a
+                  href="/api/downloads/BooksOS-Android-App.tar"
+                  download="BooksOS-Android-App.tar"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Android Companion App (.tar)</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Mode Switcher */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {(
+                [
+                  {
+                    id: "remote_vmware_host",
+                    title: "Desktop VMware Bridge",
+                    subtitle: "Stream PC Workstation / Player to Phone via VNC & vmrest",
+                  },
+                  {
+                    id: "termux_vmdk_on_phone",
+                    title: "Run .vmdk on Android",
+                    subtitle: "Boot VMware .vmdk disks locally in Termux + noVNC",
+                  },
+                  {
+                    id: "vmrc_esxi_console",
+                    title: "ESXi / VMRC Remote",
+                    subtitle: "Direct vmrc:// & WebMKS HTML5 console from phone",
+                  },
+                ] as const
+              ).map((modeOpt) => {
+                const selected = phoneCfg.mode === modeOpt.id;
+                return (
+                  <button
+                    key={modeOpt.id}
+                    type="button"
+                    onClick={() =>
+                      setPhoneCfg((prev) =>
+                        normalizeVmwarePhoneConfig({ ...prev, mode: modeOpt.id as VmwarePhoneMode })
+                      )
+                    }
+                    className={`min-h-[76px] p-3.5 rounded-xl border text-left transition-colors ${
+                      selected
+                        ? "bg-blue-600/20 border-blue-400/60 text-white"
+                        : "bg-slate-900/60 border-slate-700/50 text-slate-300 hover:border-slate-600"
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-white">{modeOpt.title}</div>
+                    <div className="text-[11px] text-slate-300 mt-1 leading-snug">{modeOpt.subtitle}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Two-Column Touch Trackpad + QR Pairing & Host Settings */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              {/* Left: Thumb Trackpad & Virtual VM Keys */}
+              <div className="lg:col-span-7 p-4 rounded-2xl bg-slate-900/70 border border-slate-700/50 flex flex-col justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                    <MousePointerClick className="w-4 h-4 text-cyan-400" />
+                    <span>Phone Touch Trackpad &amp; VM Input</span>
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums text-cyan-300">
+                    Pointer {trackpadPos.x}%, {trackpadPos.y}% · {activeVm.powerState}
+                  </span>
+                </div>
+
+                {/* Touch Trackpad Surface */}
+                <div
+                  role="application"
+                  aria-label="VM Touch Trackpad Surface"
+                  onPointerMove={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const x = Math.max(0, Math.min(100, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+                    const y = Math.max(0, Math.min(100, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+                    setTrackpadPos({ x, y });
+                  }}
+                  onClick={() => {
+                    const msg = `Pointer left-click at (${trackpadPos.x}%, ${trackpadPos.y}%) on ${activeVm.name}`;
+                    setLastTouchAction(msg);
+                    setShellLines((prev) => [...prev, `[PHONE-TOUCH] ${msg}`]);
+                  }}
+                  className="relative h-44 rounded-xl bg-slate-950 border border-slate-700/70 overflow-hidden cursor-crosshair touch-none select-none flex items-center justify-center"
+                >
+                  <div
+                    style={{ left: `${trackpadPos.x}%`, top: `${trackpadPos.y}%` }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-cyan-400 bg-cyan-400/20 pointer-events-none"
+                  />
+                  <div className="text-center px-4 pointer-events-none space-y-1">
+                    <div className="text-xs font-semibold text-slate-200">
+                      Drag Finger to Move Guest Cursor · Tap to Left Click
+                    </div>
+                    <div className="text-[11px] text-slate-400 font-mono truncate max-w-sm">
+                      {lastTouchAction}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Mouse Buttons + Virtual Keys (44px Thumb Targets) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg = `Left Click (${trackpadPos.x}%, ${trackpadPos.y}%)`;
+                      setLastTouchAction(msg);
+                      setShellLines((prev) => [...prev, `[PHONE-TOUCH] ${msg}`]);
+                    }}
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white whitespace-nowrap"
+                  >
+                    Left Click
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg = `Right Click Context (${trackpadPos.x}%, ${trackpadPos.y}%)`;
+                      setLastTouchAction(msg);
+                      setShellLines((prev) => [...prev, `[PHONE-TOUCH] ${msg}`]);
+                    }}
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white whitespace-nowrap"
+                  >
+                    Right Click
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg = "Sent Ctrl+Alt+Del to guest";
+                      setLastTouchAction(msg);
+                      setShellLines((prev) => [...prev, `[PHONE-KEY] ${msg}`]);
+                      pushNotification("VM Key Sent", `Dispatched Ctrl+Alt+Del to ${activeVm.name}.`);
+                    }}
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/35 text-xs font-semibold text-amber-200 whitespace-nowrap"
+                  >
+                    Ctrl+Alt+Del
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextEnabled = !activeVm.remoteVncEnabled;
+                      updateActiveVm({ remoteVncEnabled: nextEnabled, remoteVncPort: phoneCfg.vncPort });
+                      pushNotification(
+                        nextEnabled ? "VNC Remote Display Enabled" : "VNC Remote Display Disabled",
+                        `${activeVm.name} .vmx updated (port ${phoneCfg.vncPort}).`
+                      );
+                    }}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                      activeVm.remoteVncEnabled
+                        ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                        : "bg-slate-800 hover:bg-slate-700 text-cyan-300"
+                    }`}
+                  >
+                    {activeVm.remoteVncEnabled ? "VNC Active in .vmx" : "Enable VNC in .vmx"}
+                  </button>
+                </div>
+
+                {/* Quick Function Keys & Text Dispatch */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Keyboard className="w-3.5 h-3.5 text-slate-400 shrink-0 mr-1" />
+                  {["Esc", "Tab", "Super", "Alt+F4", "F11", "Enter"].map((keyLabel) => (
+                    <button
+                      key={keyLabel}
+                      type="button"
+                      onClick={() => {
+                        const msg = `Key press: ${keyLabel}`;
+                        setLastTouchAction(msg);
+                        setShellLines((prev) => [...prev, `[PHONE-KEY] ${keyLabel} -> ${activeVm.name}`]);
+                      }}
+                      className="min-h-[44px] px-3 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700/70 text-xs font-mono text-cyan-200 whitespace-nowrap"
+                    >
+                      {keyLabel}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!phoneTextInput.trim()) return;
+                    const out = buildGuestShellOutput(phoneTextInput, activeVm);
+                    setShellLines((prev) => [
+                      ...prev,
+                      `booksuser@booksos-vm:~$ ${phoneTextInput.trim()}`,
+                      ...out,
+                    ]);
+                    setClipboardBuffer(phoneTextInput.trim());
+                    setLastTouchAction(`Sent text: ${phoneTextInput.trim()}`);
+                    setPhoneTextInput("");
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={phoneTextInput}
+                    onChange={(e) => setPhoneTextInput(e.target.value)}
+                    placeholder="Type text or command from phone keyboard to VM..."
+                    className="flex-1 min-w-0 min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-500"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send</span>
+                  </button>
+                </form>
+              </div>
+
+              {/* Right: Phone QR Pairing & Bridge Connection Parameters */}
+              <div className="lg:col-span-5 p-4 rounded-2xl bg-slate-900/70 border border-slate-700/50 flex flex-col justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-28 h-28 rounded-xl bg-white p-1.5 shrink-0 flex items-center justify-center">
+                    {phoneQrUrl ? (
+                      <img
+                        src={phoneQrUrl}
+                        alt="Scan on phone to open BOOKS OS Phone VMware App"
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <QrCode className="w-8 h-8 text-slate-800" />
+                    )}
+                  </div>
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="text-xs font-bold text-white">Scan on Phone to Launch</div>
+                    <p className="text-[11px] text-slate-300 leading-snug">
+                      Opens this VMware touch console directly on your phone browser or PWA.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText(phoneConsoleUrl, "Phone VM URL")}
+                      className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-cyan-300 whitespace-nowrap"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy Phone Link</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="col-span-2">
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      VMware Host IP / Tailscale Hostname
+                    </label>
+                    <input
+                      type="text"
+                      value={phoneCfg.hostAddress}
+                      onChange={(e) =>
+                        setPhoneCfg((prev) => ({ ...prev, hostAddress: e.target.value }))
+                      }
+                      onBlur={() =>
+                        setPhoneCfg((prev) => normalizeVmwarePhoneConfig(prev))
+                      }
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-cyan-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">VNC Port</label>
+                    <input
+                      type="number"
+                      min={5900}
+                      max={5999}
+                      value={phoneCfg.vncPort}
+                      onChange={(e) =>
+                        setPhoneCfg((prev) =>
+                          normalizeVmwarePhoneConfig({ ...prev, vncPort: Number(e.target.value) })
+                        )
+                      }
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-white tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">noVNC Web Port</label>
+                    <input
+                      type="number"
+                      min={1024}
+                      max={65535}
+                      value={phoneCfg.novncPort}
+                      onChange={(e) =>
+                        setPhoneCfg((prev) =>
+                          normalizeVmwarePhoneConfig({ ...prev, novncPort: Number(e.target.value) })
+                        )
+                      }
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-white tabular-nums"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      VMware Virtual Disk (.vmdk for Android Termux)
+                    </label>
+                    <input
+                      type="text"
+                      value={phoneCfg.vmdkFilename}
+                      onChange={(e) =>
+                        setPhoneCfg((prev) => ({ ...prev, vmdkFilename: e.target.value }))
+                      }
+                      onBlur={() =>
+                        setPhoneCfg((prev) => normalizeVmwarePhoneConfig(prev))
+                      }
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-cyan-200"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <a
+                    href={`vnc://${phoneCfg.hostAddress}:${phoneCfg.vncPort}`}
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-white whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Launch VNC App</span>
+                  </a>
+                  <a
+                    href={`http://${phoneCfg.hostAddress}:${phoneCfg.novncPort}/vnc.html`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 font-semibold text-cyan-300 whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open noVNC Web</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            {/* Downloadable Phone VMware Scripts & Live Preview */}
+            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-white">
+                  Direct Downloadable Phone &amp; Host Bridge Scripts
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={`/api/downloads/Start-VMware-Phone-Bridge.ps1?host=${encodeURIComponent(phoneCfg.hostAddress)}&vncPort=${phoneCfg.vncPort}&vmrestPort=${phoneCfg.vmrestPort}`}
+                    download="Start-VMware-Phone-Bridge.ps1"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Windows Bridge (.ps1)</span>
+                  </a>
+                  <a
+                    href={`/api/downloads/start-vmware-phone-bridge.sh?host=${encodeURIComponent(phoneCfg.hostAddress)}&vncPort=${phoneCfg.vncPort}&novncPort=${phoneCfg.novncPort}&vmrestPort=${phoneCfg.vmrestPort}`}
+                    download="start-vmware-phone-bridge.sh"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-cyan-200 whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Linux/Mac Bridge (.sh)</span>
+                  </a>
+                  <a
+                    href={`/api/downloads/run-vmware-vmdk-on-phone.sh?vmdk=${encodeURIComponent(phoneCfg.vmdkFilename)}&iso=${encodeURIComponent(activeVm.isoFile)}&novncPort=${phoneCfg.novncPort}`}
+                    download="run-vmware-vmdk-on-phone.sh"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Android Termux .vmdk (.sh)</span>
+                  </a>
+                  <a
+                    href={`/api/downloads/booksos-phone-remote.vmx?vncPort=${phoneCfg.vncPort}&iso=${encodeURIComponent(activeVm.isoFile)}`}
+                    download="booksos-phone-remote.vmx"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Remote VNC .vmx</span>
+                  </a>
+                </div>
+              </div>
+
+              <pre className="h-56 overflow-y-auto rounded-xl bg-black/75 border border-slate-800 p-3.5 text-[11px] font-mono text-cyan-100 leading-relaxed whitespace-pre-wrap">
+                {phoneCfg.mode === "termux_vmdk_on_phone"
+                  ? buildTermuxVmdkOnPhoneScript({ ...phoneCfg, isoName: activeVm.isoFile })
+                  : phoneCfg.mode === "vmrc_esxi_console"
+                  ? [
+                      `# Direct ESXi / vSphere / VMware Workstation Remote Console`,
+                      `VMRC Deep Link: vmrc://${phoneCfg.hostAddress}`,
+                      `VNC Stream: vnc://${phoneCfg.hostAddress}:${phoneCfg.vncPort}`,
+                      `noVNC Browser Console: http://${phoneCfg.hostAddress}:${phoneCfg.novncPort}/vnc.html`,
+                      ``,
+                      buildVmwarePhoneBridgeBash({ ...phoneCfg, isoName: activeVm.isoFile }),
+                    ].join("\n")
+                  : buildVmwarePhoneBridgePs1({ ...phoneCfg, isoName: activeVm.isoFile })}
+              </pre>
+            </div>
+          </div>
+        )}
+
         {viewTab === "terminal" && (
           <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1014,6 +1527,20 @@ export function VmwareApp() {
                     className="accent-blue-500 w-4 h-4"
                   />
                 </label>
+                <label className="flex items-center justify-between cursor-pointer">
+                  <span className="text-slate-200">Phone VNC Remote Display (`RemoteDisplay.vnc`)</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(activeVm.remoteVncEnabled)}
+                    onChange={(e) =>
+                      updateActiveVm({
+                        remoteVncEnabled: e.target.checked,
+                        remoteVncPort: phoneCfg.vncPort,
+                      })
+                    }
+                    className="accent-blue-500 w-4 h-4"
+                  />
+                </label>
               </div>
             </div>
 
@@ -1056,12 +1583,36 @@ export function VmwareApp() {
                 <h4 className="text-sm font-bold text-white">Garuda / Arch Linux Open VM Tools Integration</h4>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                   <a
+                    href={`/api/downloads/booksos-garuda.vmx?iso=${encodeURIComponent(activeVm.isoFile)}`}
+                    download="booksos-garuda.vmx"
+                    className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 hover:underline whitespace-nowrap"
+                  >
+                    <Download className="w-3 h-3 shrink-0" />
+                    <span>booksos-garuda.vmx</span>
+                  </a>
+                  <a
+                    href={`/api/downloads/Launch-QEMU-Windows.ps1?iso=${encodeURIComponent(activeVm.isoFile)}`}
+                    download="Launch-QEMU-Windows.ps1"
+                    className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 hover:underline whitespace-nowrap"
+                  >
+                    <Download className="w-3 h-3 shrink-0" />
+                    <span>Launch-QEMU-Windows.ps1</span>
+                  </a>
+                  <a
+                    href={`/api/downloads/booksos-windows-software-suite.tar?iso=${encodeURIComponent(activeVm.isoFile)}`}
+                    download="booksos-windows-software-suite.tar"
+                    className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 hover:underline whitespace-nowrap"
+                  >
+                    <Download className="w-3 h-3 shrink-0" />
+                    <span>Windows Suite (.tar)</span>
+                  </a>
+                  <a
                     href="https://www.vmware.com/products/desktop-hypervisor/workstation-and-fusion"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
                   >
-                    <span>VMware Workstation / Fusion</span>
+                    <span>VMware Workstation (Windows)</span>
                     <ExternalLink className="w-3 h-3 shrink-0" />
                   </a>
                   <a

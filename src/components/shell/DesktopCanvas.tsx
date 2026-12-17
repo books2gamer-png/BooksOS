@@ -16,6 +16,7 @@ const DESKTOP_SHORTCUTS: AppWindowId[] = [
   "mobile",
   "installer",
   "vmware",
+  "linux",
   "recovery",
   "hub",
 ];
@@ -95,7 +96,13 @@ export function DesktopCanvas() {
           <div className="lg:col-span-7 grid grid-cols-3 sm:grid-cols-4 gap-3 max-w-2xl">
             {DESKTOP_SHORTCUTS.map((id) => {
               const mod = MODULE_REGISTRY.find((m) => m.id === id);
-              const label = mod?.name ?? (id === "vmware" ? "VMware Workstation" : null);
+              const label =
+                mod?.name ??
+                (id === "vmware"
+                  ? "VMware Workstation"
+                  : id === "linux"
+                  ? "Linux Workstation"
+                  : null);
               if (!label) return null;
               return (
                 <button

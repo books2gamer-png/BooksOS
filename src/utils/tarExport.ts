@@ -1,4 +1,4 @@
-import { sanitizeTarEntryName } from "../lib/validation";
+import { sanitizeTarEntryName } from "../lib/validation.ts";
 
 export interface TarEntry {
   name: string;

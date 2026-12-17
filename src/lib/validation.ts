@@ -31,6 +31,9 @@ export const VALID_BUNDLE_IDS = [
   "android_containers",
   "play_compute",
   "security_net",
+  "garuda_comfort",
+  "gpu_controllers",
+  "linux_devtools",
   "vbox_guest",
   "vmware_guest",
 ] as const;
@@ -361,6 +364,132 @@ export function validateModuleRewireArgs(raw: unknown): ValidationResult<{
       return { ok: false, error: "isoMountPath must be an absolute normalized path without .. segments." };
     }
     out.isoMountPath = obj.isoMountPath.trim();
+  }
+
+  return { ok: true, value: out };
+}
+
+export function validateLinuxWorkstationUpdateArgs(raw: unknown): ValidationResult<{
+  hostname?: string;
+  username?: string;
+  vmMaxMapCount?: number;
+  vmSwappiness?: number;
+  inotifyMaxWatches?: number;
+  zramPercent?: number;
+  pipewireQuantum?: 256 | 512 | 1024;
+  enablePodmanDistrobox?: boolean;
+  enableSshHardened?: boolean;
+  enableFirewall?: boolean;
+  reason: string;
+}> {
+  if (!raw || typeof raw !== "object") {
+    return { ok: false, error: "Tool arguments must be a JSON object." };
+  }
+  const obj = raw as Record<string, unknown>;
+  const reason = typeof obj.reason === "string" ? obj.reason.trim().slice(0, 400) : "";
+  if (reason.length < 3) {
+    return { ok: false, error: "reason is required for Linux Workstation tuning proposals." };
+  }
+
+  const out: {
+    hostname?: string;
+    username?: string;
+    vmMaxMapCount?: number;
+    vmSwappiness?: number;
+    inotifyMaxWatches?: number;
+    zramPercent?: number;
+    pipewireQuantum?: 256 | 512 | 1024;
+    enablePodmanDistrobox?: boolean;
+    enableSshHardened?: boolean;
+    enableFirewall?: boolean;
+    reason: string;
+  } = { reason };
+
+  const LINUX_TOKEN_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/;
+
+  if (obj.hostname !== undefined) {
+    if (typeof obj.hostname !== "string" || !LINUX_TOKEN_RE.test(obj.hostname.trim())) {
+      return { ok: false, error: "hostname must be 1..48 alphanumeric/hyphen/underscore characters starting with alphanumeric." };
+    }
+    out.hostname = obj.hostname.trim();
+  }
+
+  if (obj.username !== undefined) {
+    if (typeof obj.username !== "string" || !LINUX_TOKEN_RE.test(obj.username.trim())) {
+      return { ok: false, error: "username must be 1..48 alphanumeric/hyphen/underscore characters starting with alphanumeric." };
+    }
+    out.username = obj.username.trim();
+  }
+
+  if (obj.vmMaxMapCount !== undefined) {
+    if (typeof obj.vmMaxMapCount !== "number" || !Number.isFinite(obj.vmMaxMapCount) || obj.vmMaxMapCount < 65530 || obj.vmMaxMapCount > 2147483642) {
+      return { ok: false, error: "vmMaxMapCount must be between 65530 and 2147483642." };
+    }
+    out.vmMaxMapCount = Math.round(obj.vmMaxMapCount);
+  }
+
+  if (obj.vmSwappiness !== undefined) {
+    if (typeof obj.vmSwappiness !== "number" || !Number.isFinite(obj.vmSwappiness) || obj.vmSwappiness < 1 || obj.vmSwappiness > 100) {
+      return { ok: false, error: "vmSwappiness must be between 1 and 100." };
+    }
+    out.vmSwappiness = Math.round(obj.vmSwappiness);
+  }
+
+  if (obj.inotifyMaxWatches !== undefined) {
+    if (typeof obj.inotifyMaxWatches !== "number" || !Number.isFinite(obj.inotifyMaxWatches) || obj.inotifyMaxWatches < 65536 || obj.inotifyMaxWatches > 1048576) {
+      return { ok: false, error: "inotifyMaxWatches must be between 65536 and 1048576." };
+    }
+    out.inotifyMaxWatches = Math.round(obj.inotifyMaxWatches);
+  }
+
+  if (obj.zramPercent !== undefined) {
+    if (typeof obj.zramPercent !== "number" || !Number.isFinite(obj.zramPercent) || obj.zramPercent < 25 || obj.zramPercent > 100) {
+      return { ok: false, error: "zramPercent must be between 25 and 100." };
+    }
+    out.zramPercent = Math.round(obj.zramPercent);
+  }
+
+  if (obj.pipewireQuantum !== undefined) {
+    if (obj.pipewireQuantum !== 256 && obj.pipewireQuantum !== 512 && obj.pipewireQuantum !== 1024) {
+      return { ok: false, error: "pipewireQuantum must be 256, 512, or 1024." };
+    }
+    out.pipewireQuantum = obj.pipewireQuantum;
+  }
+
+  if (obj.enablePodmanDistrobox !== undefined) {
+    if (typeof obj.enablePodmanDistrobox !== "boolean") {
+      return { ok: false, error: "enablePodmanDistrobox must be a boolean." };
+    }
+    out.enablePodmanDistrobox = obj.enablePodmanDistrobox;
+  }
+
+  if (obj.enableSshHardened !== undefined) {
+    if (typeof obj.enableSshHardened !== "boolean") {
+      return { ok: false, error: "enableSshHardened must be a boolean." };
+    }
+    out.enableSshHardened = obj.enableSshHardened;
+  }
+
+  if (obj.enableFirewall !== undefined) {
+    if (typeof obj.enableFirewall !== "boolean") {
+      return { ok: false, error: "enableFirewall must be a boolean." };
+    }
+    out.enableFirewall = obj.enableFirewall;
+  }
+
+  if (
+    out.hostname === undefined &&
+    out.username === undefined &&
+    out.vmMaxMapCount === undefined &&
+    out.vmSwappiness === undefined &&
+    out.inotifyMaxWatches === undefined &&
+    out.zramPercent === undefined &&
+    out.pipewireQuantum === undefined &&
+    out.enablePodmanDistrobox === undefined &&
+    out.enableSshHardened === undefined &&
+    out.enableFirewall === undefined
+  ) {
+    return { ok: false, error: "Provide at least one Linux Workstation field to update." };
   }
 
   return { ok: true, value: out };

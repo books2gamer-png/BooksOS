@@ -20,6 +20,7 @@ import { SecurityApp } from "./components/apps/SecurityApp";
 import { RecoveryApp } from "./components/apps/RecoveryApp";
 import { BooksHubApp } from "./components/apps/BooksHubApp";
 import { VmwareApp } from "./components/apps/VmwareApp";
+import { LinuxSuiteApp } from "./components/apps/LinuxSuiteApp";
 import type { AppWindowId } from "./types/booksos";
 
 class OsErrorBoundary extends React.Component<
@@ -87,6 +88,8 @@ function renderModuleContent(id: AppWindowId) {
       return <BooksHubApp />;
     case "vmware":
       return <VmwareApp />;
+    case "linux":
+      return <LinuxSuiteApp />;
     default:
       return null;
   }

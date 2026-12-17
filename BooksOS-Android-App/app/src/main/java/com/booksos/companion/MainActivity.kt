@@ -22,7 +22,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,10 +37,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 private const val BOOKSOS_WEB_URL = "https://ais-pre-ic5pr5oiqwqbfojkoh2inw-798975515134.us-west2.run.app"
+private const val BOOKSOS_PHONE_VMWARE_URL = "$BOOKSOS_WEB_URL/?module=vmware&view=phone"
+private const val VMWARE_PREFS_NAME = "booksos_vmware_phone"
 
 data class DeviceTelemetry(
     val model: String,
     val androidVersion: String,
+    val primaryAbi: String,
     val ramUsedMb: Long,
     val ramTotalMb: Long,
     val storageFreeGb: Long,
@@ -64,6 +69,7 @@ class MainActivity : ComponentActivity() {
 fun BooksOSCompanionRoot() {
     val context = LocalContext.current
     var activeTab by remember { mutableStateOf("launcher") }
+    var webTargetUrl by remember { mutableStateOf(BOOKSOS_WEB_URL) }
     val telemetry = remember { readDeviceTelemetry(context) }
     val installedApps = remember { loadInstalledApps(context) }
 
@@ -82,7 +88,7 @@ fun BooksOSCompanionRoot() {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "BOOKS OS",
                     color = Color(0xFFEEF3FF),
@@ -92,18 +98,22 @@ fun BooksOSCompanionRoot() {
                 Text(
                     text = "${telemetry.model} · Android ${telemetry.androidVersion}",
                     color = Color(0xFF94A3B8),
-                    fontSize = 12.sp
+                    fontSize = 11.sp
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TabChip("Launcher", activeTab == "launcher") { activeTab = "launcher" }
-                TabChip("Workspace", activeTab == "workspace") { activeTab = "workspace" }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TabChip("Apps", activeTab == "launcher") { activeTab = "launcher" }
+                TabChip("VMware", activeTab == "vmware") { activeTab = "vmware" }
+                TabChip("Desktop", activeTab == "workspace") {
+                    webTargetUrl = BOOKSOS_WEB_URL
+                    activeTab = "workspace"
+                }
             }
         }
 
-        if (activeTab == "launcher") {
-            LauncherDashboard(
+        when (activeTab) {
+            "launcher" -> LauncherDashboard(
                 telemetry = telemetry,
                 apps = installedApps,
                 onLaunchApp = { pkg ->
@@ -113,8 +123,29 @@ fun BooksOSCompanionRoot() {
                     }
                 }
             )
-        } else {
-            BooksOSWebWorkspace(url = BOOKSOS_WEB_URL)
+            "vmware" -> VmwarePhoneControllerScreen(
+                telemetry = telemetry,
+                apps = installedApps,
+                onOpenPhoneVmConsole = {
+                    webTargetUrl = BOOKSOS_PHONE_VMWARE_URL
+                    activeTab = "workspace"
+                },
+                onLaunchUri = { uriString ->
+                    runCatching {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriString)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    }.isSuccess
+                },
+                onLaunchApp = { pkg ->
+                    context.packageManager.getLaunchIntentForPackage(pkg)?.let { intent ->
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                    }
+                }
+            )
+            else -> BooksOSWebWorkspace(url = webTargetUrl)
         }
     }
 }
@@ -131,8 +162,224 @@ private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) {
             color = Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
         )
+    }
+}
+
+@Composable
+private fun VmwarePhoneControllerScreen(
+    telemetry: DeviceTelemetry,
+    apps: List<InstalledAppItem>,
+    onOpenPhoneVmConsole: () -> Unit,
+    onLaunchUri: (String) -> Boolean,
+    onLaunchApp: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(VMWARE_PREFS_NAME, Context.MODE_PRIVATE) }
+    var hostIp by remember { mutableStateOf(prefs.getString("hostIp", "192.168.1.100") ?: "192.168.1.100") }
+    var vncPort by remember { mutableStateOf(prefs.getString("vncPort", "5900") ?: "5900") }
+    var novncPort by remember { mutableStateOf(prefs.getString("novncPort", "6080") ?: "6080") }
+    var feedback by remember { mutableStateOf<String?>(null) }
+
+    val vmClientPackages = remember(apps) {
+        val known = setOf(
+            "com.realvnc.viewer.android",
+            "com.iiordanov.freebVNC",
+            "com.iiordanov.bVNC",
+            "com.termux",
+            "com.tailscale.ipn",
+            "com.omnissa.horizon.android",
+            "com.vmware.view.client.android",
+            "com.vectras.vm",
+        )
+        apps.filter { it.packageName in known || it.label.contains("vnc", ignoreCase = true) || it.label.contains("vmware", ignoreCase = true) }
+    }
+
+    val savePrefs = {
+        prefs.edit()
+            .putString("hostIp", hostIp.trim())
+            .putString("vncPort", vncPort.trim())
+            .putString("novncPort", novncPort.trim())
+            .apply()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0E172E), RoundedCornerShape(16.dp))
+                .border(1.dp, Color(0xFF1D4ED8), RoundedCornerShape(16.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("Phone VMware Host & VMDK Controller", color = Color(0xFF38BDF8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = "CPU ABI: ${telemetry.primaryAbi} · RAM: ${telemetry.ramTotalMb} MB · Free Disk: ${telemetry.storageFreeGb} GB",
+                color = Color(0xFFE2E8F0),
+                fontSize = 12.sp
+            )
+            Text(
+                text = "Stream desktop VMware Workstation / ESXi via VNC/noVNC/VMRC, or run .vmdk disks locally in Termux.",
+                color = Color(0xFF94A3B8),
+                fontSize = 11.sp
+            )
+        }
+
+        Button(
+            onClick = onOpenPhoneVmConsole,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
+        ) {
+            Text("Open Phone VMware Touch Console", color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0E172E), RoundedCornerShape(16.dp))
+                .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("VMware Host Connection (LAN / Tailscale)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = hostIp,
+                onValueChange = { hostIp = it },
+                label = { Text("Host IP or Tailscale Hostname", color = Color(0xFF94A3B8), fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color(0xFF3B82F6),
+                    unfocusedBorderColor = Color(0xFF334155)
+                )
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = vncPort,
+                    onValueChange = { vncPort = it },
+                    label = { Text("VNC Port", color = Color(0xFF94A3B8), fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color(0xFF3B82F6),
+                        unfocusedBorderColor = Color(0xFF334155)
+                    )
+                )
+                OutlinedTextField(
+                    value = novncPort,
+                    onValueChange = { novncPort = it },
+                    label = { Text("noVNC Port", color = Color(0xFF94A3B8), fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color(0xFF3B82F6),
+                        unfocusedBorderColor = Color(0xFF334155)
+                    )
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        savePrefs()
+                        val target = "vnc://${hostIp.trim()}:${vncPort.trim()}"
+                        feedback = if (onLaunchUri(target)) {
+                            "Opened $target"
+                        } else {
+                            "No VNC app registered for vnc://. Install RealVNC/bVNC or use noVNC below."
+                        }
+                    },
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                ) {
+                    Text("Connect VNC", fontSize = 12.sp, color = Color.White)
+                }
+                Button(
+                    onClick = {
+                        savePrefs()
+                        val target = "http://${hostIp.trim()}:${novncPort.trim()}/vnc.html"
+                        feedback = if (onLaunchUri(target)) {
+                            "Opened noVNC at $target"
+                        } else {
+                            "Unable to launch browser for $target"
+                        }
+                    },
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B))
+                ) {
+                    Text("Open noVNC", fontSize = 12.sp, color = Color(0xFF38BDF8))
+                }
+            }
+
+            Button(
+                onClick = {
+                    savePrefs()
+                    val target = "vmrc://${hostIp.trim()}"
+                    feedback = if (onLaunchUri(target)) {
+                        "Launched $target"
+                    } else {
+                        "VMRC client not installed on this phone; use VNC or noVNC instead."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16213B))
+            ) {
+                Text("Launch vmrc:// ESXi / vSphere Deep Link", fontSize = 12.sp, color = Color(0xFF93C5FD))
+            }
+
+            if (feedback != null) {
+                Text(text = feedback!!, color = Color(0xFF67E8F9), fontSize = 11.sp)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0E172E), RoundedCornerShape(16.dp))
+                .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Detected Phone VM & Remote Apps", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (vmClientPackages.isEmpty()) {
+                Text(
+                    text = "No VNC, Termux, or VMware remote clients found yet. Install RealVNC, bVNC, Termux, or Tailscale to launch directly from here.",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+            } else {
+                vmClientPackages.forEach { app ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF070C18), RoundedCornerShape(10.dp))
+                            .clickable { onLaunchApp(app.packageName) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(app.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text(app.packageName, color = Color(0xFF64748B), fontSize = 11.sp)
+                        }
+                        Text("Open", color = Color(0xFF60A5FA), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -245,6 +492,11 @@ private fun BooksOSWebWorkspace(url: String) {
         }
         AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth(),
+            update = { view ->
+                if (view.url != url) {
+                    view.loadUrl(url)
+                }
+            },
             factory = { ctx ->
                 WebView(ctx).apply {
                     webViewClient = WebViewClient()
@@ -278,6 +530,7 @@ private fun readDeviceTelemetry(context: Context): DeviceTelemetry {
     return DeviceTelemetry(
         model = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
         androidVersion = Build.VERSION.RELEASE ?: "15",
+        primaryAbi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a",
         ramUsedMb = (totalMb - availMb).coerceAtLeast(0L),
         ramTotalMb = totalMb,
         storageFreeGb = freeGb,

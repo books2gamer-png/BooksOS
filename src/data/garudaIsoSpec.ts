@@ -4,8 +4,8 @@ import {
   PROTECTED_CORE_MODULE_IDS,
   sanitizeIsoFilename,
   sanitizePackageList,
-} from "../lib/validation";
-import type { ModuleId } from "../types/booksos";
+} from "../lib/validation.ts";
+import type { ModuleId } from "../types/booksos.ts";
 
 export interface GarudaAppRewiring {
   moduleId: ModuleId;
@@ -116,6 +116,76 @@ export const GARUDA_PACKAGE_BUNDLES: GarudaPackageBundle[] = [
     label: "Firewall, Network & Android ADB Bridge",
     description: "UFW stateful firewall, NetworkManager, BlueZ Bluetooth, and Android USB-C OTG / ADB tooling.",
     packages: ["ufw", "networkmanager", "bluez", "bluez-utils", "android-tools"],
+  },
+  {
+    id: "garuda_comfort",
+    label: "Garuda Comfort Pack (Apps, Phone Sync, ZRAM & Snapshot UI)",
+    description:
+      "Flatpak/Discover GUI apps, KDE Connect phone sync, Avahi .local discovery, ZRAM + ananicy-cpp smoothness, fonts/emoji, archives, media, printing, and power slider.",
+    packages: [
+      "flatpak",
+      "discover",
+      "packagekit-qt6",
+      "kdeconnect",
+      "avahi",
+      "nss-mdns",
+      "ark",
+      "gwenview",
+      "okular",
+      "vlc",
+      "spectacle",
+      "noto-fonts",
+      "noto-fonts-emoji",
+      "ttf-jetbrains-mono-nerd",
+      "papirus-icon-theme",
+      "kvantum",
+      "zram-generator",
+      "ananicy-cpp",
+      "power-profiles-daemon",
+      "reflector",
+      "cups",
+      "system-config-printer",
+    ],
+  },
+  {
+    id: "gpu_controllers",
+    label: "Plug-and-Play GPUs, 32-bit Vulkan & Controllers",
+    description:
+      "Mesa & 32-bit Vulkan ICD loaders for Steam/Proton, Lutris launcher, and game-devices-udev controller rules.",
+    packages: [
+      "mesa",
+      "lib32-mesa",
+      "vulkan-radeon",
+      "vulkan-intel",
+      "vulkan-icd-loader",
+      "lib32-vulkan-icd-loader",
+      "lutris",
+      "game-devices-udev",
+    ],
+  },
+  {
+    id: "linux_devtools",
+    label: "Full Linux Dev, Containers & CLI Suite",
+    description:
+      "Podman + Distrobox rootless containers, OpenSSH, tmux, Neovim, btop, fastfetch, WireGuard, base-devel & CLI utilities.",
+    packages: [
+      "base-devel",
+      "podman",
+      "distrobox",
+      "openssh",
+      "tmux",
+      "neovim",
+      "htop",
+      "btop",
+      "fastfetch",
+      "curl",
+      "wget",
+      "unzip",
+      "p7zip",
+      "rsync",
+      "wireguard-tools",
+      "man-db",
+    ],
   },
   {
     id: "vbox_guest",
@@ -269,7 +339,17 @@ export const DEFAULT_GARUDA_ISO_CONFIG: GarudaIsoAdminConfig = {
   baseKernel: "linux-zen",
   rewireCommand: "sudo ./BooksOS-Linux-ISO/build_iso.sh",
   buildInstructions: DEFAULT_GARUDA_BUILD_INSTRUCTIONS,
-  selectedBundles: ["core_zen", "plasma_midnight", "gaming_stack", "play_compute", "security_net", "vbox_guest"],
+  selectedBundles: [
+    "core_zen",
+    "plasma_midnight",
+    "gaming_stack",
+    "play_compute",
+    "security_net",
+    "garuda_comfort",
+    "gpu_controllers",
+    "linux_devtools",
+    "vbox_guest",
+  ],
   enabledModules: GARUDA_APP_REWIRING.map((item) => item.moduleId),
 };
 
@@ -510,6 +590,16 @@ export function validateGarudaManifestPreflight(
     detail: hasVbox
       ? "vbox_guest bundle enabled (VMSVGA 3D + shared clipboard + vboxservice)."
       : "vbox_guest disabled — enable if testing ISO inside VirtualBox.",
+  });
+
+  const hasComfort = config.selectedBundles.includes("garuda_comfort");
+  checks.push({
+    id: "garuda_comfort",
+    label: "Garuda Desktop Comfort & Phone Sync",
+    severity: hasComfort ? "pass" : "warn",
+    detail: hasComfort
+      ? "garuda_comfort enabled (Flatpak/Discover, KDE Connect, ZRAM, ananicy-cpp, fonts & archives)."
+      : "garuda_comfort disabled — enable for plug-and-play apps, phone sync, and ZRAM smoothness.",
   });
 
   const badUnits: string[] = [];

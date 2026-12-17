@@ -1,13 +1,14 @@
-import { buildIsoConfigExport, type GarudaIsoAdminConfig, type GarudaModuleOverride } from "../data/garudaIsoSpec";
-import { validateGarudaProfileManifest } from "../lib/validation";
+import { buildIsoConfigExport, type GarudaIsoAdminConfig, type GarudaModuleOverride } from "../data/garudaIsoSpec.ts";
+import { validateGarudaProfileManifest } from "../lib/validation.ts";
 import type {
   EcosystemProbeItem,
   EnginePolicy,
   ReleaseChannelRecord,
-} from "../types/booksos";
+} from "../types/booksos.ts";
 
-export const DEV_APP_URL = "https://ais-dev-ic5pr5oiqwqbfojkoh2inw-798975515134.us-west2.run.app";
-export const PUBLISHED_APP_URL = "https://ais-pre-ic5pr5oiqwqbfojkoh2inw-798975515134.us-west2.run.app";
+import { DEV_APP_URL, PUBLISHED_APP_URL } from "../lib/appUrls.ts";
+
+export { DEV_APP_URL, PUBLISHED_APP_URL };
 
 export const DEFAULT_RELEASE_RECORDS: ReleaseChannelRecord[] = [
   {

@@ -246,6 +246,96 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["componentId", "status", "evidence", "verifiedByUid", "updatedAt"]
+    },
+    "LinuxWorkstationProfile": {
+      "title": "LinuxWorkstationProfile",
+      "description": "User-synchronized Linux Workstation kernel, ZRAM, PipeWire, Podman, firewall, and SSH tuning profile.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostname": { "type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_\\-]{0,47}$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_\\-]{0,47}$" },
+        "vmMaxMapCount": { "type": "integer" },
+        "vmSwappiness": { "type": "integer" },
+        "inotifyMaxWatches": { "type": "integer" },
+        "zramPercent": { "type": "integer" },
+        "pipewireQuantum": { "type": "integer" },
+        "enablePodmanDistrobox": { "type": "boolean" },
+        "enableSshHardened": { "type": "boolean" },
+        "enableFirewall": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "hostname",
+        "username",
+        "vmMaxMapCount",
+        "vmSwappiness",
+        "inotifyMaxWatches",
+        "zramPercent",
+        "pipewireQuantum",
+        "enablePodmanDistrobox",
+        "enableSshHardened",
+        "enableFirewall",
+        "updatedAt"
+      ]
+    },
+    "SystemModificationsConfig": {
+      "title": "SystemModificationsConfig",
+      "description": "User-synchronized BOOKS OS desktop toolbar, glassmorphism, Night Light, GRUB boot, I/O scheduler, CPU governor, and Btrfs modifications.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accentTheme": { "type": "string", "enum": ["cobalt", "cyan", "emerald", "violet", "amber"] },
+        "glassOpacity": { "type": "integer" },
+        "blurStrengthPx": { "type": "integer" },
+        "cornerRadius": { "type": "string", "enum": ["sharp", "rounded", "pill"] },
+        "uiDensity": { "type": "string", "enum": ["compact", "comfortable"] },
+        "nightLightEnabled": { "type": "boolean" },
+        "nightLightWarmth": { "type": "integer" },
+        "reduceAnimations": { "type": "boolean" },
+        "showTopToolbar": { "type": "boolean" },
+        "toolbarPosition": { "type": "string", "enum": ["top", "bottom"] },
+        "snapGapPx": { "type": "integer" },
+        "doNotDisturb": { "type": "boolean" },
+        "grubTimeoutSec": { "type": "integer" },
+        "grubDefaultEntry": { "type": "string", "enum": ["booksos-zen", "booksos-lts", "booksos-snapshot", "uefi-firmware"] },
+        "ioScheduler": { "type": "string", "enum": ["bfq", "mq-deadline", "kyber", "none"] },
+        "cpuGovernor": { "type": "string", "enum": ["performance", "schedutil", "powersave"] },
+        "mitigationsMode": { "type": "string", "enum": ["auto", "off_performance"] },
+        "btrfsCompression": { "type": "string", "enum": ["zstd:1", "zstd:3", "lzo", "none"] },
+        "enableEarlyOom": { "type": "boolean" },
+        "enableWaylandTearing": { "type": "boolean" },
+        "enableGameModeAuto": { "type": "boolean" },
+        "customEnvVars": { "type": "string", "maxLength": 2000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "accentTheme",
+        "glassOpacity",
+        "blurStrengthPx",
+        "cornerRadius",
+        "uiDensity",
+        "nightLightEnabled",
+        "nightLightWarmth",
+        "reduceAnimations",
+        "showTopToolbar",
+        "toolbarPosition",
+        "snapGapPx",
+        "doNotDisturb",
+        "grubTimeoutSec",
+        "grubDefaultEntry",
+        "ioScheduler",
+        "cpuGovernor",
+        "mitigationsMode",
+        "btrfsCompression",
+        "enableEarlyOom",
+        "enableWaylandTearing",
+        "enableGameModeAuto",
+        "customEnvVars",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -288,6 +378,14 @@
     "/users/{userId}/auditEvents/{eventId}": {
       "schema": { "$ref": "#/entities/AuditEvent" },
       "description": "Immutable user-level security and AI tool approval audit events."
+    },
+    "/users/{userId}/linuxProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/LinuxWorkstationProfile" },
+      "description": "User-synchronized Linux Workstation kernel, ZRAM, PipeWire, Podman, SSH, and firewall tuning profiles."
+    },
+    "/users/{userId}/systemMods/{modId}": {
+      "schema": { "$ref": "#/entities/SystemModificationsConfig" },
+      "description": "User-synchronized desktop toolbar, Night Light, GRUB, I/O scheduler, CPU governor, and Btrfs modifications."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
