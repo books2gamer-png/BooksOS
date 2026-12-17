@@ -2,10 +2,10 @@ import React, { useState } from "react";
 import { ArrowRight, Cpu, HardDrive, Search, Sparkles } from "lucide-react";
 import { useBooksOS } from "../../context/BooksOSContext";
 import { MODULE_REGISTRY, WALLPAPER_URL } from "../../data/seedData";
-import type { ModuleId } from "../../types/booksos";
+import type { AppWindowId } from "../../types/booksos";
 import { ModuleIcon } from "./ModuleIcon";
 
-const DESKTOP_SHORTCUTS: ModuleId[] = [
+const DESKTOP_SHORTCUTS: AppWindowId[] = [
   "engine",
   "assistant",
   "gaming",
@@ -15,6 +15,7 @@ const DESKTOP_SHORTCUTS: ModuleId[] = [
   "files",
   "mobile",
   "installer",
+  "vmware",
   "recovery",
   "hub",
 ];
@@ -27,7 +28,10 @@ export function DesktopCanvas() {
     setActiveMode,
     activeWorkspace,
     cloudSynced,
+    lastSnapshotSyncAt,
+    createSnapshot,
     user,
+    isOnline,
     setSearchOpen,
   } = useBooksOS();
 
@@ -91,7 +95,8 @@ export function DesktopCanvas() {
           <div className="lg:col-span-7 grid grid-cols-3 sm:grid-cols-4 gap-3 max-w-2xl">
             {DESKTOP_SHORTCUTS.map((id) => {
               const mod = MODULE_REGISTRY.find((m) => m.id === id);
-              if (!mod) return null;
+              const label = mod?.name ?? (id === "vmware" ? "VMware Workstation" : null);
+              if (!label) return null;
               return (
                 <button
                   key={id}
@@ -103,7 +108,7 @@ export function DesktopCanvas() {
                     <ModuleIcon id={id} className="w-6 h-6" />
                   </div>
                   <span className="text-xs font-medium text-slate-200 group-hover:text-white leading-snug">
-                    {mod.name}
+                    {label}
                   </span>
                 </button>
               );
@@ -195,34 +200,61 @@ export function DesktopCanvas() {
               </div>
             </div>
 
-            {/* Interface Mode & Storage Widget */}
-            <div className="books-glass rounded-2xl p-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <HardDrive className="w-4 h-4 text-cyan-300 shrink-0" />
-                <div className="text-xs">
-                  <div className="font-semibold text-slate-100">
-                    {cloudSynced && user ? "Firestore Cloud Synced" : "Local Persistence Active"}
-                  </div>
-                  <div className="text-slate-400">
-                    Btrfs Policy · Prototype Shell
+            {/* Interface Mode, Sync Queue & Mobile Handoff Widget */}
+            <div className="books-glass rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <HardDrive className="w-4 h-4 text-cyan-300 shrink-0" />
+                  <div className="text-xs min-w-0">
+                    <div className="font-semibold text-slate-100 truncate">
+                      {!isOnline
+                        ? "Offline Queue Active (Local Cache)"
+                        : cloudSynced && user
+                        ? "Firestore Cloud Synced"
+                        : "Local Persistence Active"}
+                    </div>
+                    <div className="text-slate-400 font-mono text-[10px] tabular-nums truncate">
+                      {lastSnapshotSyncAt
+                        ? `Last snapshot ${new Date(lastSnapshotSyncAt).toLocaleTimeString()}`
+                        : "Btrfs Policy · Prototype Shell"}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-1">
-                {(["desktop", "gaming", "reading"] as const).map((m) => (
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
-                    key={m}
                     type="button"
-                    onClick={() => setActiveMode(m)}
-                    className={`px-2 py-1 rounded-md text-[11px] capitalize font-medium ${
-                      activeMode === m
-                        ? "bg-blue-600 text-white"
-                        : "text-slate-400 hover:text-white hover:bg-slate-800/60"
-                    }`}
+                    onClick={() => openModule("mobile")}
+                    className="px-2.5 py-1.5 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 border border-blue-400/35 text-[11px] font-medium text-blue-100"
                   >
-                    {m}
+                    Phone Handoff
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => void createSnapshot("Quick Desktop/Phone Checkpoint", "manual")}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-cyan-300"
+                  >
+                    Snapshot
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-700/40">
+                <span className="text-[11px] text-slate-400">Mode</span>
+                <div className="flex items-center gap-1">
+                  {(["desktop", "gaming", "reading"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setActiveMode(m)}
+                      className={`px-2 py-1 rounded-md text-[11px] capitalize font-medium ${
+                        activeMode === m
+                          ? "bg-blue-600 text-white"
+                          : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

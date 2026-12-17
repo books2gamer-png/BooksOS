@@ -1,9 +1,19 @@
-import express from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
+import http from "http";
 import dotenv from "dotenv";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
+import { verifyFirebaseIdToken, type VerifiedFirebaseToken } from "./src/lib/firebaseToken.ts";
+import {
+  VALID_INTERFACE_MODES,
+  VALID_MODULE_IDS,
+  validateGarudaIsoUpdateArgs,
+  validateModuleRewireArgs,
+  validateSystemControlsArgs,
+  validateWorkloadAllocationArgs,
+} from "./src/lib/validation.ts";
 
 dotenv.config();
 
@@ -11,6 +21,27 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+const PRIMARY_ADMIN_EMAIL = "administrator112326@gmail.com";
+
+interface FirebaseAppletConfig {
+  projectId?: string;
+  firestoreDatabaseId?: string;
+}
+
+function loadFirebaseAppletConfig(): FirebaseAppletConfig {
+  try {
+    const raw = fs.readFileSync(path.resolve(__dirname, "firebase-applet-config.json"), "utf8");
+    const parsed = JSON.parse(raw) as FirebaseAppletConfig;
+    if (!parsed.projectId || parsed.projectId === "remixed-project-id") {
+      return {};
+    }
+    return parsed;
+  } catch {
+    return {};
+  }
+}
+
+const firebaseAppletConfig = loadFirebaseAppletConfig();
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -23,23 +54,89 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-const VALID_MODULES = [
-  "engine",
-  "gaming",
-  "mining",
-  "library",
-  "productivity",
-  "files",
-  "connectivity",
-  "security",
-  "recovery",
-  "hub",
-  "mobile",
-  "installer",
-  "assistant",
-] as const;
+async function verifyDelegatedAdminWithUserToken(
+  uid: string,
+  idToken: string,
+  projectId: string,
+  databaseId: string
+): Promise<boolean> {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) return false;
+  const dbName = databaseId && databaseId !== "(default)" ? databaseId : "(default)";
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/${encodeURIComponent(dbName)}/documents/admins/${encodeURIComponent(uid)}`;
 
-const VALID_MODES = ["desktop", "gaming", "reading", "productivity"] as const;
+  try {
+    const resp = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+    });
+    if (!resp.ok) return false;
+    const docData = (await resp.json()) as {
+      fields?: { role?: { stringValue?: string } };
+    };
+    return docData.fields?.role?.stringValue === "admin";
+  } catch {
+    return false;
+  }
+}
+
+interface AuthenticatedRequest extends Request {
+  verifiedUser?: VerifiedFirebaseToken;
+  rawIdToken?: string;
+}
+
+async function requireVerifiedFirebaseUser(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  const projectId = firebaseAppletConfig.projectId;
+  if (!projectId) {
+    return res.status(503).json({
+      error: "Firebase project configuration is missing; cannot verify caller identity.",
+    });
+  }
+
+  const authHeader = req.headers.authorization || "";
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match) {
+    return res.status(401).json({
+      error: "Authentication required. Sign in with Google to use BooksOS AI.",
+    });
+  }
+
+  const token = match[1].trim();
+  try {
+    const decoded = await verifyFirebaseIdToken(token, projectId);
+    if (!decoded.emailVerified) {
+      return res.status(403).json({
+        error: "Email verification is required for protected BooksOS AI operations.",
+      });
+    }
+    req.verifiedUser = decoded;
+    req.rawIdToken = token;
+    return next();
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "Invalid authentication token.";
+    return res.status(401).json({ error: `Unauthorized: ${reason}` });
+  }
+}
+
+export interface ServerAuditEntry {
+  timestamp: string;
+  actorUid: string;
+  actorEmail: string | null;
+  tool: string;
+  outcome: "executed" | "awaiting_confirmation" | "rejected" | "permission_denied";
+  detail: string;
+}
+
+function logStructuredAudit(entry: ServerAuditEntry) {
+  console.info(JSON.stringify({ event: "booksos_ai_audit", ...entry }));
+}
 
 const BOOKSOS_TOOLS = [
   {
@@ -119,6 +216,66 @@ const BOOKSOS_TOOLS = [
       required: ["query"],
     },
   },
+  {
+    type: "function" as const,
+    name: "propose_garuda_iso_update",
+    description:
+      "Propose live updates to the global Garuda Linux ISO build configuration, bundles (including vbox_guest for VirtualBox), kernel, or build/rewiring instructions. Requires Admin confirmation in the UI.",
+    parameters: {
+      type: "object",
+      properties: {
+        isoName: { type: "string", description: "Target ISO filename (e.g. booksos-garuda-gaming-1.0-x86_64.iso)." },
+        baseKernel: { type: "string", description: "Kernel package (e.g. linux-zen, linux-lts)." },
+        rewireCommand: { type: "string", description: "Build command (e.g. sudo ./BooksOS-Linux-ISO/build_iso.sh)." },
+        buildInstructions: { type: "string", description: "Updated global Garuda Linux ISO instructions." },
+        selectedBundles: {
+          type: "array",
+          items: { type: "string" },
+          description: "Bundle IDs: core_zen, plasma_midnight, gaming_stack, play_compute, security_net, vbox_guest.",
+        },
+        reason: { type: "string", description: "Rationale for this ISO configuration change." },
+      },
+      required: ["reason"],
+    },
+  },
+  {
+    type: "function" as const,
+    name: "propose_module_rewire",
+    description:
+      "Propose live updates to any of the 13 BooksOS application modules (enable/disable in ISO, systemd unit, Pacman packages, rewired behavior, mount path, or app instructions). Requires Admin confirmation in the UI.",
+    parameters: {
+      type: "object",
+      properties: {
+        moduleId: {
+          type: "string",
+          description:
+            "Module ID: engine, gaming, mining, library, productivity, files, connectivity, security, recovery, hub, mobile, installer, or assistant.",
+        },
+        enabled: { type: "boolean", description: "Whether the module is enabled in the Garuda ISO build." },
+        systemdUnit: { type: "string", description: "systemd unit name (e.g. booksos-engine.service)." },
+        packagesText: { type: "string", description: "Comma-separated Arch/Garuda Pacman packages." },
+        rewiredBehavior: { type: "string", description: "Description of rewired OS behavior." },
+        instructions: { type: "string", description: "App-specific Garuda Linux ISO setup instructions." },
+        isoMountPath: { type: "string", description: "Target ISO filesystem path." },
+        reason: { type: "string", description: "Rationale for this app module change." },
+      },
+      required: ["moduleId", "reason"],
+    },
+  },
+  {
+    type: "function" as const,
+    name: "set_system_controls",
+    description:
+      "Adjust live BooksOS desktop controls such as Wi-Fi, Bluetooth, or volume.",
+    parameters: {
+      type: "object",
+      properties: {
+        wifiEnabled: { type: "boolean" },
+        bluetoothEnabled: { type: "boolean" },
+        volume: { type: "integer", description: "Volume 0 to 100." },
+      },
+    },
+  },
 ];
 
 interface ChatTurnInput {
@@ -129,6 +286,11 @@ interface ChatTurnInput {
 interface WorkspaceContextPayload {
   activeMode?: string;
   openModules?: string[];
+  garudaIsoConfig?: {
+    isoName?: string;
+    baseKernel?: string;
+    selectedBundles?: string[];
+  };
   enginePolicy?: {
     gamingPercent?: number;
     miningPercent?: number;
@@ -146,6 +308,7 @@ interface WorkspaceContextPayload {
 
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
   app.use(express.json({ limit: "2mb" }));
 
   app.get("/api/health", (_req, res) => {
@@ -153,10 +316,12 @@ async function startServer() {
       ok: true,
       service: "booksos-server",
       geminiConfigured: Boolean(getGeminiClient()),
+      firebaseConfigured: Boolean(firebaseAppletConfig.projectId),
+      authEnforcement: "firebase_id_token",
     });
   });
 
-  app.post("/api/ai/chat", async (req, res) => {
+  app.post("/api/ai/chat", requireVerifiedFirebaseUser, async (req: AuthenticatedRequest, res) => {
     const ai = getGeminiClient();
     if (!ai) {
       return res.status(503).json({
@@ -164,6 +329,24 @@ async function startServer() {
           "Gemini API key is not configured. Configure GEMINI_API_KEY in Settings > Secrets.",
       });
     }
+
+    const caller = req.verifiedUser!;
+    const idToken = req.rawIdToken!;
+    const isPrimaryAdmin =
+      caller.emailVerified && caller.email?.toLowerCase() === PRIMARY_ADMIN_EMAIL;
+
+    let cachedDelegatedAdmin: boolean | null = null;
+    const isCallerVerifiedAdmin = async (): Promise<boolean> => {
+      if (isPrimaryAdmin) return true;
+      if (cachedDelegatedAdmin !== null) return cachedDelegatedAdmin;
+      cachedDelegatedAdmin = await verifyDelegatedAdminWithUserToken(
+        caller.uid,
+        idToken,
+        firebaseAppletConfig.projectId || "",
+        firebaseAppletConfig.firestoreDatabaseId || "(default)"
+      );
+      return cachedDelegatedAdmin;
+    };
 
     const { message, history = [], context = {} } = req.body as {
       message?: string;
@@ -175,12 +358,14 @@ async function startServer() {
       return res.status(400).json({ error: "A non-empty message is required." });
     }
 
+    const callerIsAdmin = await isCallerVerifiedAdmin();
+
     const systemInstruction = [
       "You are BooksOS AI, the central intelligent operating assistant inside BOOKS OS (Linux Gaming Edition 1.0).",
-      "Be concise, accurate, and technically grounded. Distinguish clearly between live web prototype controls and future native Linux/AOSP system services.",
-      "You have access to controlled tools to open modules, switch interface modes, search workspace items, or propose workload allocation changes.",
-      "Never claim to apply a sensitive CPU/compute allocation change silently; always use propose_workload_allocation so the user can explicitly confirm it.",
-      `Current BooksOS state: mode=${context.activeMode ?? "desktop"}, openModules=${(context.openModules ?? []).join(",") || "none"}, policy=${JSON.stringify(context.enginePolicy ?? {})}.`,
+      "Be concise, accurate, and technically grounded. Distinguish clearly between live web controls and native Linux/VirtualBox/AOSP tooling.",
+      "You have controlled tools to open modules, switch interface modes, search workspace items, adjust Wi-Fi/Bluetooth/volume, propose BOOKS Engine CPU allocation changes, or propose live edits to Garuda Linux ISO settings and any of the 13 BooksOS app modules.",
+      "Never claim to apply CPU policy or Garuda ISO/module configuration changes silently; always call propose_workload_allocation, propose_garuda_iso_update, or propose_module_rewire so the operator/admin can review and approve the live edit card.",
+      `Server-verified caller: uid=${caller.uid}, isAdmin=${callerIsAdmin}. Current BooksOS state: mode=${context.activeMode ?? "desktop"}, openModules=${(context.openModules ?? []).join(",") || "none"}, policy=${JSON.stringify(context.enginePolicy ?? {})}, garudaIso=${JSON.stringify(context.garudaIsoConfig ?? {})}.`,
     ].join("\n");
 
     const trimmedHistory = Array.isArray(history) ? history.slice(-8) : [];
@@ -220,76 +405,203 @@ async function startServer() {
         | { type: "open_module"; moduleId: string; reason?: string }
         | { type: "switch_mode"; mode: string }
         | { type: "search_results"; query: string; matches: string[] }
+        | { type: "system_controls"; wifiEnabled?: boolean; bluetoothEnabled?: boolean; volume?: number }
       > = [];
 
-      let pendingConfirmation: {
-        type: "workload_allocation";
-        gamingPercent: number;
-        miningPercent: number;
-        reason: string;
-      } | null = null;
+      const auditTrail: ServerAuditEntry[] = [];
+
+      let pendingConfirmation:
+        | {
+            type: "workload_allocation";
+            gamingPercent: number;
+            miningPercent: number;
+            reason: string;
+          }
+        | {
+            type: "garuda_iso_config";
+            isoName?: string;
+            baseKernel?: string;
+            rewireCommand?: string;
+            buildInstructions?: string;
+            selectedBundles?: string[];
+            reason: string;
+          }
+        | {
+            type: "garuda_module_override";
+            moduleId: string;
+            enabled?: boolean;
+            systemdUnit?: string;
+            packagesText?: string;
+            rewiredBehavior?: string;
+            instructions?: string;
+            isoMountPath?: string;
+            reason: string;
+          }
+        | null = null;
 
       if (functionCalls.length > 0) {
-        const resultSteps = functionCalls.map((call) => {
-          const args = (call.arguments ?? {}) as Record<string, unknown>;
-          let output: Record<string, unknown> = { status: "rejected", reason: "Unknown tool" };
+        const resultSteps = await Promise.all(
+          functionCalls.map(async (call) => {
+            const args = (call.arguments ?? {}) as Record<string, unknown>;
+            let output: Record<string, unknown> = { status: "rejected", reason: "Unknown tool" };
 
-          if (call.name === "open_module") {
-            const moduleId = String(args.moduleId ?? "").toLowerCase();
-            if ((VALID_MODULES as readonly string[]).includes(moduleId)) {
-              toolActions.push({
-                type: "open_module",
-                moduleId,
-                reason: typeof args.reason === "string" ? args.reason : undefined,
-              });
-              output = { status: "executed", opened: moduleId };
-            } else {
-              output = { status: "rejected", error: `Invalid moduleId: ${moduleId}` };
-            }
-          } else if (call.name === "switch_interface_mode") {
-            const mode = String(args.mode ?? "").toLowerCase();
-            if ((VALID_MODES as readonly string[]).includes(mode)) {
-              toolActions.push({ type: "switch_mode", mode });
-              output = { status: "executed", activeMode: mode };
-            } else {
-              output = { status: "rejected", error: `Invalid mode: ${mode}` };
-            }
-          } else if (call.name === "propose_workload_allocation") {
-            const g = Math.max(0, Math.min(100, Math.round(Number(args.gamingPercent ?? 70))));
-            const m = 100 - g;
-            const reason = String(args.reason ?? "User-requested workload policy change");
-            pendingConfirmation = {
-              type: "workload_allocation",
-              gamingPercent: g,
-              miningPercent: m,
-              reason,
+            const recordAudit = (
+              outcome: ServerAuditEntry["outcome"],
+              detail: string
+            ) => {
+              const entry: ServerAuditEntry = {
+                timestamp: new Date().toISOString(),
+                actorUid: caller.uid,
+                actorEmail: caller.email,
+                tool: call.name,
+                outcome,
+                detail: detail.slice(0, 300),
+              };
+              auditTrail.push(entry);
+              logStructuredAudit(entry);
             };
-            output = {
-              status: "awaiting_user_confirmation",
-              proposed: { gamingPercent: g, miningPercent: m },
-              message: "User confirmation card rendered in BooksOS AI.",
-            };
-          } else if (call.name === "search_booksos_items") {
-            const q = String(args.query ?? "").toLowerCase();
-            const inv = context.inventory ?? {};
-            const allItems = [
-              ...(inv.books ?? []).map((b) => `Book: ${b}`),
-              ...(inv.notes ?? []).map((n) => `Note: ${n}`),
-              ...(inv.tasks ?? []).map((t) => `Task: ${t}`),
-              ...(inv.games ?? []).map((g) => `Game: ${g}`),
-            ];
-            const matches = allItems.filter((item) => item.toLowerCase().includes(q)).slice(0, 12);
-            toolActions.push({ type: "search_results", query: String(args.query ?? ""), matches });
-            output = { status: "ok", matches };
-          }
 
-          return {
-            type: "function_result" as const,
-            call_id: call.id,
-            name: call.name,
-            result: JSON.stringify(output),
-          };
-        });
+            if (call.name === "open_module") {
+              const moduleId = String(args.moduleId ?? "").toLowerCase();
+              if ((VALID_MODULE_IDS as readonly string[]).includes(moduleId)) {
+                toolActions.push({
+                  type: "open_module",
+                  moduleId,
+                  reason: typeof args.reason === "string" ? args.reason : undefined,
+                });
+                output = { status: "executed", opened: moduleId };
+                recordAudit("executed", `Opened module ${moduleId}`);
+              } else {
+                output = { status: "rejected", error: `Invalid moduleId: ${moduleId}` };
+                recordAudit("rejected", `Invalid moduleId ${moduleId}`);
+              }
+            } else if (call.name === "switch_interface_mode") {
+              const mode = String(args.mode ?? "").toLowerCase();
+              if ((VALID_INTERFACE_MODES as readonly string[]).includes(mode)) {
+                toolActions.push({ type: "switch_mode", mode });
+                output = { status: "executed", activeMode: mode };
+                recordAudit("executed", `Switched interface mode to ${mode}`);
+              } else {
+                output = { status: "rejected", error: `Invalid mode: ${mode}` };
+                recordAudit("rejected", `Invalid mode ${mode}`);
+              }
+            } else if (call.name === "propose_workload_allocation") {
+              const validated = validateWorkloadAllocationArgs(args);
+              if (validated.ok === false) {
+                output = { status: "rejected", error: validated.error };
+                recordAudit("rejected", validated.error);
+              } else {
+                pendingConfirmation = {
+                  type: "workload_allocation",
+                  gamingPercent: validated.value.gamingPercent,
+                  miningPercent: validated.value.miningPercent,
+                  reason: validated.value.reason,
+                };
+                output = {
+                  status: "awaiting_user_confirmation",
+                  proposed: {
+                    gamingPercent: validated.value.gamingPercent,
+                    miningPercent: validated.value.miningPercent,
+                  },
+                  message: "User confirmation card rendered in BooksOS AI.",
+                };
+                recordAudit(
+                  "awaiting_confirmation",
+                  `Proposed ${validated.value.gamingPercent}% Gaming / ${validated.value.miningPercent}% Compute`
+                );
+              }
+            } else if (call.name === "search_booksos_items") {
+              const q = String(args.query ?? "").toLowerCase().slice(0, 120);
+              const inv = context.inventory ?? {};
+              const allItems = [
+                ...(inv.books ?? []).map((b) => `Book: ${b}`),
+                ...(inv.notes ?? []).map((n) => `Note: ${n}`),
+                ...(inv.tasks ?? []).map((t) => `Task: ${t}`),
+                ...(inv.games ?? []).map((g) => `Game: ${g}`),
+              ];
+              const matches = allItems.filter((item) => item.toLowerCase().includes(q)).slice(0, 12);
+              toolActions.push({ type: "search_results", query: q, matches });
+              output = { status: "ok", matches };
+              recordAudit("executed", `Searched workspace for "${q}" (${matches.length} matches)`);
+            } else if (call.name === "set_system_controls") {
+              const validated = validateSystemControlsArgs(args);
+              if (validated.ok === false) {
+                output = { status: "rejected", error: validated.error };
+                recordAudit("rejected", validated.error);
+              } else {
+                const ctrl = { type: "system_controls" as const, ...validated.value };
+                toolActions.push(ctrl);
+                output = { status: "executed", controls: ctrl };
+                recordAudit("executed", `Updated desktop controls: ${JSON.stringify(validated.value)}`);
+              }
+            } else if (call.name === "propose_garuda_iso_update") {
+              if (!(await isCallerVerifiedAdmin())) {
+                output = {
+                  status: "permission_denied",
+                  error:
+                    "Admin privileges required (verified primary or delegated admin). Request blocked by server policy.",
+                };
+                recordAudit("permission_denied", "Non-admin attempted propose_garuda_iso_update");
+              } else {
+                const validated = validateGarudaIsoUpdateArgs(args);
+                if (validated.ok === false) {
+                  output = { status: "rejected", error: validated.error };
+                  recordAudit("rejected", validated.error);
+                } else {
+                  pendingConfirmation = {
+                    type: "garuda_iso_config",
+                    ...validated.value,
+                  };
+                  output = {
+                    status: "awaiting_admin_confirmation",
+                    proposed: pendingConfirmation,
+                    message: "Garuda ISO live-edit confirmation card rendered in BooksOS AI.",
+                  };
+                  recordAudit(
+                    "awaiting_confirmation",
+                    `Proposed Garuda ISO update (${validated.value.isoName || "config"})`
+                  );
+                }
+              }
+            } else if (call.name === "propose_module_rewire") {
+              if (!(await isCallerVerifiedAdmin())) {
+                output = {
+                  status: "permission_denied",
+                  error:
+                    "Admin privileges required (verified primary or delegated admin). Request blocked by server policy.",
+                };
+                recordAudit("permission_denied", "Non-admin attempted propose_module_rewire");
+              } else {
+                const validated = validateModuleRewireArgs(args);
+                if (validated.ok === false) {
+                  output = { status: "rejected", error: validated.error };
+                  recordAudit("rejected", validated.error);
+                } else {
+                  pendingConfirmation = {
+                    type: "garuda_module_override",
+                    ...validated.value,
+                  };
+                  output = {
+                    status: "awaiting_admin_confirmation",
+                    proposed: pendingConfirmation,
+                    message: `Live-edit confirmation card for ${validated.value.moduleId} rendered in BooksOS AI.`,
+                  };
+                  recordAudit(
+                    "awaiting_confirmation",
+                    `Proposed module rewire for ${validated.value.moduleId}`
+                  );
+                }
+              }
+            }
+
+            return {
+              type: "function_result" as const,
+              call_id: call.id,
+              name: call.name,
+              result: JSON.stringify(output),
+            };
+          })
+        );
 
         const interaction2 = await ai.interactions.create({
           model: "gemini-4-hydrogen",
@@ -303,6 +615,7 @@ async function startServer() {
           reply: interaction2.output_text ?? "Action completed.",
           toolActions,
           pendingConfirmation,
+          auditTrail,
           model: "gemini-4-hydrogen",
         });
       }
@@ -311,6 +624,7 @@ async function startServer() {
         reply: interaction1.output_text ?? "",
         toolActions,
         pendingConfirmation,
+        auditTrail,
         model: "gemini-4-hydrogen",
       });
     } catch (error) {
@@ -319,7 +633,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/ai/read", async (req, res) => {
+  app.post("/api/ai/read", requireVerifiedFirebaseUser, async (req: AuthenticatedRequest, res) => {
     const ai = getGeminiClient();
     if (!ai) {
       return res.status(503).json({
@@ -340,12 +654,13 @@ async function startServer() {
     }
 
     const clipped = String(content).slice(0, 18000);
+    const safeTitle = String(title).slice(0, 180);
 
     try {
       if (action === "flashcards") {
         const interaction = await ai.interactions.create({
           model: "gemini-4-hydrogen",
-          input: `Generate 4 concise study flashcards from "${title}":\n\n${clipped}`,
+          input: `Generate 4 concise study flashcards from "${safeTitle}":\n\n${clipped}`,
           system_instruction:
             "You are BooksOS Library Study Assistant. Produce accurate flashcards grounded strictly in the provided text.",
           store: false,
@@ -370,9 +685,9 @@ async function startServer() {
       }
 
       const promptByAction: Record<string, string> = {
-        summarize: `Provide a clear executive summary with 4 key takeaways from "${title}":\n\n${clipped}`,
-        explain: `Explain the core technical concepts and architecture in "${title}" in plain, clear prose:\n\n${clipped}`,
-        qa: `Answer this reader question based on "${title}": "${question ?? "What are the key technical principles?"}"\n\nDocument excerpt:\n${clipped}`,
+        summarize: `Provide a clear executive summary with 4 key takeaways from "${safeTitle}":\n\n${clipped}`,
+        explain: `Explain the core technical concepts and architecture in "${safeTitle}" in plain, clear prose:\n\n${clipped}`,
+        qa: `Answer this reader question based on "${safeTitle}": "${String(question ?? "What are the key technical principles?").slice(0, 400)}"\n\nDocument excerpt:\n${clipped}`,
       };
 
       const interaction = await ai.interactions.create({
@@ -395,9 +710,16 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== "production") {
+    if (!process.env.DISABLE_HMR) {
+      process.env.DISABLE_HMR = "true";
+    }
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: { server: httpServer },
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -411,7 +733,7 @@ async function startServer() {
     }
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`BOOKS OS server listening on http://0.0.0.0:${PORT}`);
   });
 }

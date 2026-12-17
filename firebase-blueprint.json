@@ -15,6 +15,20 @@
       },
       "required": ["uid", "displayName", "interfaceMode", "activeWorkspace", "createdAt", "updatedAt"]
     },
+    "WorkspaceConfig": {
+      "title": "WorkspaceConfig",
+      "description": "Per-user virtual desktop workspace configuration (W1, W2, W3).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceNumber": { "type": "integer" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "preferredMode": { "type": "string", "enum": ["desktop", "gaming", "reading", "productivity"] },
+        "pinnedModules": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "workspaceNumber", "label", "preferredMode", "pinnedModules", "updatedAt"]
+    },
     "EnginePolicy": {
       "title": "EnginePolicy",
       "description": "BOOKS Engine Gaming vs Mining/Compute workload allocation policy and thermal safeguards.",
@@ -89,6 +103,19 @@
       },
       "required": ["ownerId", "label", "triggerType", "summary", "createdAt"]
     },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Per-user synchronized notification history.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "detail", "read", "createdAt"]
+    },
     "AiMessage": {
       "title": "AiMessage",
       "description": "BooksOS AI conversation message persisted per user.",
@@ -101,12 +128,134 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "role", "text", "createdAt"]
+    },
+    "AuditEvent": {
+      "title": "AuditEvent",
+      "description": "Immutable user-level audit record for AI tool confirmations, policy shifts, and snapshot restores.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["ai_tool", "policy", "recovery", "security"] },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "outcome": { "type": "string", "enum": ["approved", "declined", "executed", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "action", "category", "detail", "outcome", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized BooksOS administrator registry document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin"] },
+        "label": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "GarudaIsoAdminConfig": {
+      "title": "GarudaIsoAdminConfig",
+      "description": "Admin-managed Garuda Linux ISO disk configuration, enabled apps, and build/rewiring instructions.",
+      "type": "object",
+      "properties": {
+        "isoName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "baseKernel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rewireCommand": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "buildInstructions": { "type": "string", "minLength": 1, "maxLength": 15000 },
+        "selectedBundles": { "type": "array" },
+        "enabledModules": { "type": "array" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isoName", "baseKernel", "rewireCommand", "buildInstructions", "selectedBundles", "enabledModules", "updatedByUid", "updatedAt"]
+    },
+    "GarudaModuleOverride": {
+      "title": "GarudaModuleOverride",
+      "description": "Admin-editable Garuda Linux ISO rewiring and instructions override for an individual BooksOS app module.",
+      "type": "object",
+      "properties": {
+        "moduleId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9_]+$" },
+        "enabled": { "type": "boolean" },
+        "systemdUnit": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "packagesText": { "type": "string", "maxLength": 500 },
+        "rewiredBehavior": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "instructions": { "type": "string", "maxLength": 4000 },
+        "isoMountPath": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["moduleId", "enabled", "systemdUnit", "packagesText", "rewiredBehavior", "instructions", "isoMountPath", "updatedByUid", "updatedAt"]
+    },
+    "GarudaIsoRevision": {
+      "title": "GarudaIsoRevision",
+      "description": "Timestamped revision snapshot of Garuda Linux ISO config, build instructions, and per-module overrides for admin rollback.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "configSnapshot": { "type": "object" },
+        "overridesSnapshot": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "summary", "configSnapshot", "overridesSnapshot", "updatedByUid", "createdAt"]
+    },
+    "AdminAuditEvent": {
+      "title": "AdminAuditEvent",
+      "description": "Immutable administrative audit log for Garuda ISO edits, delegated admin changes, and release promotions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetPath": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetPath", "summary", "createdAt"]
+    },
+    "ReleaseChannelRecord": {
+      "title": "ReleaseChannelRecord",
+      "description": "Engineering Release System channel tracking record (DEVELOPMENT, PRE-RELEASE, PUBLISHED).",
+      "type": "object",
+      "properties": {
+        "channel": { "type": "string", "enum": ["DEVELOPMENT", "PRE-RELEASE", "PUBLISHED"] },
+        "version": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "environmentUrl": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "releaseNotes": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "knownIssues": { "type": "string", "maxLength": 2000 },
+        "rollbackProcedure": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "securityReviewed": { "type": "boolean" },
+        "regressionPassed": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channel", "version", "environmentUrl", "releaseNotes", "knownIssues", "rollbackProcedure", "securityReviewed", "regressionPassed", "updatedByUid", "updatedAt"]
+    },
+    "IntegrationStatusRecord": {
+      "title": "IntegrationStatusRecord",
+      "description": "Evidence-based integration probe status for BooksOS ecosystem targets.",
+      "type": "object",
+      "properties": {
+        "componentId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9_]+$" },
+        "status": { "type": "string", "enum": ["connected", "degraded", "external_host_required", "pending", "disconnected"] },
+        "evidence": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "verifiedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["componentId", "status", "evidence", "verifiedByUid", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private user OS preferences and active workspace configuration."
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceConfig" },
+      "description": "Per-user virtual workspace configuration (W1, W2, W3)."
     },
     "/users/{userId}/enginePolicy/{policyId}": {
       "schema": { "$ref": "#/entities/EnginePolicy" },
@@ -128,9 +277,45 @@
       "schema": { "$ref": "#/entities/SystemSnapshot" },
       "description": "Recovery Manager configuration snapshot records."
     },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Synchronized per-user notification entries."
+    },
     "/users/{userId}/aiConversations/{messageId}": {
       "schema": { "$ref": "#/entities/AiMessage" },
       "description": "BooksOS AI Assistant conversation turns."
+    },
+    "/users/{userId}/auditEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AuditEvent" },
+      "description": "Immutable user-level security and AI tool approval audit events."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized BooksOS administrator registry."
+    },
+    "/systemConfig/{configId}": {
+      "schema": { "$ref": "#/entities/GarudaIsoAdminConfig" },
+      "description": "Admin-managed Garuda Linux ISO configuration and build instructions (document ID: garudaIso)."
+    },
+    "/systemConfig/{configId}/moduleOverrides/{moduleId}": {
+      "schema": { "$ref": "#/entities/GarudaModuleOverride" },
+      "description": "Admin-managed per-module Garuda Linux ISO app options and instructions."
+    },
+    "/systemConfig/{configId}/revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/GarudaIsoRevision" },
+      "description": "Admin-managed revision snapshots for Garuda Linux ISO config and module overrides."
+    },
+    "/systemConfig/{configId}/auditEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AdminAuditEvent" },
+      "description": "Immutable admin audit log for Garuda ISO edits, admin delegations, and release promotions."
+    },
+    "/systemConfig/{configId}/releases/{releaseId}": {
+      "schema": { "$ref": "#/entities/ReleaseChannelRecord" },
+      "description": "Engineering Release System channel tracking records (DEVELOPMENT, PRE-RELEASE, PUBLISHED)."
+    },
+    "/systemConfig/{configId}/integrationStatus/{componentId}": {
+      "schema": { "$ref": "#/entities/IntegrationStatusRecord" },
+      "description": "Evidence-based BooksOS ecosystem integration verification status."
     }
   }
 }

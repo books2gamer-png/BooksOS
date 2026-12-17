@@ -8,6 +8,7 @@ import {
   Gamepad2,
   HardDriveDownload,
   Layers,
+  MonitorPlay,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -15,9 +16,9 @@ import {
   CheckSquare,
   RotateCcw,
 } from "lucide-react";
-import type { ModuleId } from "../../types/booksos";
+import type { AppWindowId } from "../../types/booksos";
 
-export function ModuleIcon({ id, className = "w-5 h-5" }: { id: ModuleId; className?: string }) {
+export function ModuleIcon({ id, className = "w-5 h-5" }: { id: AppWindowId; className?: string }) {
   switch (id) {
     case "engine":
       return <Activity className={className} />;
@@ -45,6 +46,8 @@ export function ModuleIcon({ id, className = "w-5 h-5" }: { id: ModuleId; classN
       return <HardDriveDownload className={className} />;
     case "hub":
       return <Layers className={className} />;
+    case "vmware":
+      return <MonitorPlay className={className} />;
     default:
       return <Sparkles className={className} />;
   }

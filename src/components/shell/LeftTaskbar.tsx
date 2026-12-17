@@ -3,6 +3,7 @@ import {
   Bell,
   Bluetooth,
   Calendar,
+  Home,
   LogIn,
   Search,
   Volume2,
@@ -21,6 +22,7 @@ export function LeftTaskbar() {
     activeWindowId,
     openModule,
     minimizeWindow,
+    minimizeAllWindows,
     focusWindow,
     startMenuOpen,
     setStartMenuOpen,
@@ -47,7 +49,7 @@ export function LeftTaskbar() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const pinnedIds = MODULE_REGISTRY.filter((m) => m.pinned).map((m) => m.id);
+  const pinnedIds = [...MODULE_REGISTRY.filter((m) => m.pinned).map((m) => m.id), "vmware" as const];
   const openIds = windows.filter((w) => w.isOpen).map((w) => w.id);
   const taskbarIds = Array.from(new Set([...pinnedIds, ...openIds]));
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -91,6 +93,16 @@ export function LeftTaskbar() {
 
           <button
             type="button"
+            onClick={minimizeAllWindows}
+            aria-label="Show Desktop Home"
+            title="Show Desktop Home"
+            className="w-11 h-11 rounded-xl flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors focus-visible:outline-2 focus-visible:outline-blue-400"
+          >
+            <Home className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Universal Search"
             title="Universal Search (Ctrl+K)"
@@ -128,14 +140,15 @@ export function LeftTaskbar() {
             const isOpen = Boolean(win?.isOpen);
             const isFocused = activeWindowId === id && !win?.isMinimized;
             const mod = MODULE_REGISTRY.find((m) => m.id === id);
+            const label = mod?.name ?? (id === "vmware" ? "VMware Workstation" : id);
 
             return (
               <button
                 key={id}
                 type="button"
                 onClick={() => handleTaskClick(id)}
-                title={mod?.name ?? id}
-                aria-label={mod?.name ?? id}
+                title={label}
+                aria-label={label}
                 className={`relative w-11 h-11 shrink-0 rounded-xl flex items-center justify-center transition-all focus-visible:outline-2 focus-visible:outline-blue-400 ${
                   isFocused
                     ? "bg-blue-500/25 text-white border border-blue-400/40"

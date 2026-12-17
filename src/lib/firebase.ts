@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from "firebase/auth";
 import {
   getFirestore,
   doc,
@@ -13,6 +13,7 @@ import {
   query,
   where,
   limit,
+  onSnapshot,
   serverTimestamp,
   orderBy,
 } from "firebase/firestore";
@@ -91,7 +92,19 @@ export async function testFirestoreConnection(): Promise<boolean> {
 }
 
 export async function signInWithGooglePopup() {
-  return signInWithPopup(auth, googleProvider);
+  try {
+    return await signInWithPopup(auth, googleProvider);
+  } catch (err: unknown) {
+    const code = (err as { code?: string } | null)?.code;
+    if (
+      code === "auth/popup-blocked" ||
+      code === "auth/operation-not-supported-in-this-environment"
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
 }
 
 export async function signOutUser() {
@@ -109,6 +122,7 @@ export {
   query,
   where,
   limit,
+  onSnapshot,
   serverTimestamp,
   orderBy,
 };

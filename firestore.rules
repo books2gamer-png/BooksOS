@@ -23,8 +23,20 @@ service cloud.firestore {
       return isVerified() && request.auth.uid == userId;
     }
 
+    function isPrimaryAdmin() {
+      return isVerified() && request.auth.token.email == 'administrator112326@gmail.com';
+    }
+
+    function isAdmin() {
+      return isPrimaryAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidModuleId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-z0-9_]+$');
     }
 
     function incoming() {
@@ -44,6 +56,18 @@ service cloud.firestore {
         && data.activeWorkspace is int && data.activeWorkspace >= 1 && data.activeWorkspace <= 3
         && (!('wallpaperId' in data) || (data.wallpaperId is string && data.wallpaperId.size() <= 64))
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceConfig(data, userId) {
+      return data.keys().hasAll(['ownerId', 'workspaceNumber', 'label', 'preferredMode', 'pinnedModules', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'workspaceNumber', 'label', 'preferredMode', 'pinnedModules', 'updatedAt'])
+        && data.ownerId == userId
+        && data.workspaceNumber is int && data.workspaceNumber >= 1 && data.workspaceNumber <= 3
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 64
+        && data.preferredMode in ['desktop', 'gaming', 'reading', 'productivity']
+        && data.pinnedModules is list && data.pinnedModules.size() <= 20
+        && (data.pinnedModules.size() == 0 || (data.pinnedModules[0] is string && data.pinnedModules[0].size() <= 64))
         && data.updatedAt is timestamp;
     }
 
@@ -107,6 +131,16 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidUserNotification(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'detail', 'read', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'detail', 'read', 'createdAt'])
+        && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 400
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
     function isValidAiMessage(data, userId) {
       return data.keys().hasAll(['ownerId', 'role', 'text', 'createdAt'])
         && data.keys().hasOnly(['ownerId', 'role', 'text', 'model', 'createdAt'])
@@ -115,6 +149,194 @@ service cloud.firestore {
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 20000
         && (!('model' in data) || (data.model is string && data.model.size() <= 64))
         && data.createdAt is timestamp;
+    }
+
+    function isValidUserAuditEvent(data, userId) {
+      return data.keys().hasAll(['ownerId', 'action', 'category', 'detail', 'outcome', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'action', 'category', 'detail', 'outcome', 'createdAt'])
+        && data.ownerId == userId
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.category in ['ai_tool', 'policy', 'recovery', 'security']
+        && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 400
+        && data.outcome in ['approved', 'declined', 'executed', 'rejected']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'label', 'createdAt'])
+        && data.uid == adminUid
+        && data.role == 'admin'
+        && (!('label' in data) || (data.label is string && data.label.size() <= 80))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGarudaIsoConfig(data) {
+      return data.keys().hasAll(['isoName', 'baseKernel', 'rewireCommand', 'buildInstructions', 'selectedBundles', 'enabledModules', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['isoName', 'baseKernel', 'rewireCommand', 'buildInstructions', 'selectedBundles', 'enabledModules', 'updatedByUid', 'updatedAt'])
+        && data.isoName is string && data.isoName.size() >= 1 && data.isoName.size() <= 120
+        && data.baseKernel is string && data.baseKernel.size() >= 1 && data.baseKernel.size() <= 80
+        && data.rewireCommand is string && data.rewireCommand.size() >= 1 && data.rewireCommand.size() <= 500
+        && data.buildInstructions is string && data.buildInstructions.size() >= 1 && data.buildInstructions.size() <= 15000
+        && data.selectedBundles is list && data.selectedBundles.size() <= 12
+        && (data.selectedBundles.size() == 0 || (data.selectedBundles[0] is string && data.selectedBundles[0].size() <= 64))
+        && data.enabledModules is list && data.enabledModules.size() <= 20
+        && (data.enabledModules.size() == 0 || (data.enabledModules[0] is string && data.enabledModules[0].size() <= 64))
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGarudaModuleOverride(data, moduleId) {
+      return data.keys().hasAll(['moduleId', 'enabled', 'systemdUnit', 'packagesText', 'rewiredBehavior', 'instructions', 'isoMountPath', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['moduleId', 'enabled', 'systemdUnit', 'packagesText', 'rewiredBehavior', 'instructions', 'isoMountPath', 'updatedByUid', 'updatedAt'])
+        && data.moduleId == moduleId
+        && data.enabled is bool
+        && data.systemdUnit is string && data.systemdUnit.size() >= 1 && data.systemdUnit.size() <= 120
+        && data.packagesText is string && data.packagesText.size() <= 500
+        && data.rewiredBehavior is string && data.rewiredBehavior.size() >= 1 && data.rewiredBehavior.size() <= 600
+        && data.instructions is string && data.instructions.size() <= 4000
+        && data.isoMountPath is string && data.isoMountPath.size() >= 1 && data.isoMountPath.size() <= 200
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGarudaIsoRevision(data) {
+      return data.keys().hasAll(['label', 'summary', 'configSnapshot', 'overridesSnapshot', 'updatedByUid', 'createdAt'])
+        && data.keys().hasOnly(['label', 'summary', 'configSnapshot', 'overridesSnapshot', 'updatedByUid', 'createdAt'])
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
+        && data.configSnapshot is map
+        && data.configSnapshot.keys().hasAll(['isoName', 'baseKernel', 'rewireCommand', 'buildInstructions', 'selectedBundles', 'enabledModules'])
+        && data.configSnapshot.keys().hasOnly(['isoName', 'baseKernel', 'rewireCommand', 'buildInstructions', 'selectedBundles', 'enabledModules'])
+        && data.configSnapshot.isoName is string && data.configSnapshot.isoName.size() <= 120
+        && data.configSnapshot.baseKernel is string && data.configSnapshot.baseKernel.size() <= 80
+        && data.configSnapshot.rewireCommand is string && data.configSnapshot.rewireCommand.size() <= 500
+        && data.configSnapshot.buildInstructions is string && data.configSnapshot.buildInstructions.size() <= 15000
+        && data.configSnapshot.selectedBundles is list && data.configSnapshot.selectedBundles.size() <= 12
+        && data.configSnapshot.enabledModules is list && data.configSnapshot.enabledModules.size() <= 20
+        && data.overridesSnapshot is map && data.overridesSnapshot.size() <= 25
+        && data.updatedByUid == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminAuditEvent(data) {
+      return data.keys().hasAll(['actorUid', 'action', 'targetPath', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'targetPath', 'summary', 'createdAt'])
+        && data.actorUid == request.auth.uid
+        && (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 160))
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.targetPath is string && data.targetPath.size() >= 1 && data.targetPath.size() <= 200
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReleaseChannelRecord(data) {
+      return data.keys().hasAll(['channel', 'version', 'environmentUrl', 'releaseNotes', 'knownIssues', 'rollbackProcedure', 'securityReviewed', 'regressionPassed', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['channel', 'version', 'environmentUrl', 'releaseNotes', 'knownIssues', 'rollbackProcedure', 'securityReviewed', 'regressionPassed', 'updatedByUid', 'updatedAt'])
+        && data.channel in ['DEVELOPMENT', 'PRE-RELEASE', 'PUBLISHED']
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 40
+        && data.environmentUrl is string && data.environmentUrl.size() >= 1 && data.environmentUrl.size() <= 240
+        && data.releaseNotes is string && data.releaseNotes.size() >= 10 && data.releaseNotes.size() <= 4000
+        && data.knownIssues is string && data.knownIssues.size() <= 2000
+        && data.rollbackProcedure is string && data.rollbackProcedure.size() >= 10 && data.rollbackProcedure.size() <= 2000
+        && data.securityReviewed is bool
+        && data.regressionPassed is bool
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIntegrationStatusRecord(data, componentId) {
+      return data.keys().hasAll(['componentId', 'status', 'evidence', 'verifiedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['componentId', 'status', 'evidence', 'verifiedByUid', 'updatedAt'])
+        && data.componentId == componentId
+        && data.status in ['connected', 'degraded', 'external_host_required', 'pending', 'disconnected']
+        && data.evidence is string && data.evidence.size() >= 1 && data.evidence.size() <= 400
+        && data.verifiedByUid == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    match /admins/{adminUid} {
+      allow list: if isPrimaryAdmin();
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isPrimaryAdmin());
+      allow create, update: if isValidId(adminUid) && isPrimaryAdmin()
+        && isValidAdminRecord(incoming(), adminUid)
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(adminUid) && isPrimaryAdmin();
+    }
+
+    match /systemConfig/{configId} {
+      allow get: if configId == 'garudaIso';
+      allow create, update: if configId == 'garudaIso'
+        && isAdmin()
+        && isValidGarudaIsoConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if configId == 'garudaIso' && isAdmin();
+
+      match /moduleOverrides/{moduleId} {
+        allow list: if configId == 'garudaIso';
+        allow get: if configId == 'garudaIso' && isValidModuleId(moduleId);
+        allow create, update: if configId == 'garudaIso'
+          && isValidModuleId(moduleId)
+          && isAdmin()
+          && isValidGarudaModuleOverride(incoming(), moduleId)
+          && incoming().updatedAt == request.time;
+        allow delete: if configId == 'garudaIso' && isValidModuleId(moduleId) && isAdmin();
+      }
+
+      match /revisions/{revisionId} {
+        allow list: if configId == 'garudaIso' && isAdmin();
+        allow get: if configId == 'garudaIso' && isValidId(revisionId) && isAdmin();
+        allow create: if configId == 'garudaIso'
+          && isValidId(revisionId)
+          && isAdmin()
+          && isValidGarudaIsoRevision(incoming())
+          && incoming().createdAt == request.time;
+        allow delete: if configId == 'garudaIso' && isValidId(revisionId) && isAdmin();
+      }
+
+      match /auditEvents/{eventId} {
+        allow list: if configId == 'garudaIso' && isAdmin();
+        allow get: if configId == 'garudaIso' && isValidId(eventId) && isAdmin();
+        allow create: if configId == 'garudaIso'
+          && isValidId(eventId)
+          && isAdmin()
+          && isValidAdminAuditEvent(incoming())
+          && incoming().createdAt == request.time;
+      }
+
+      match /releases/{releaseId} {
+        allow list: if configId == 'garudaIso';
+        allow get: if configId == 'garudaIso' && isValidId(releaseId);
+        allow create: if configId == 'garudaIso'
+          && isValidId(releaseId)
+          && isAdmin()
+          && isValidReleaseChannelRecord(incoming())
+          && incoming().updatedAt == request.time
+          && (incoming().channel == 'DEVELOPMENT' || (incoming().channel == 'PRE-RELEASE' && incoming().regressionPassed == true));
+        allow update: if configId == 'garudaIso'
+          && isValidId(releaseId)
+          && isAdmin()
+          && isValidReleaseChannelRecord(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['channel', 'version', 'environmentUrl', 'releaseNotes', 'knownIssues', 'rollbackProcedure', 'securityReviewed', 'regressionPassed', 'updatedByUid', 'updatedAt'])
+          && !(existing().channel == 'DEVELOPMENT' && incoming().channel == 'PUBLISHED')
+          && (
+            incoming().channel == 'DEVELOPMENT'
+            || (incoming().channel == 'PRE-RELEASE' && incoming().regressionPassed == true)
+            || (incoming().channel == 'PUBLISHED' && isPrimaryAdmin() && incoming().securityReviewed == true && incoming().regressionPassed == true)
+          );
+        allow delete: if configId == 'garudaIso' && isValidId(releaseId) && isPrimaryAdmin();
+      }
+
+      match /integrationStatus/{componentId} {
+        allow list: if configId == 'garudaIso';
+        allow get: if configId == 'garudaIso' && isValidModuleId(componentId);
+        allow create, update: if configId == 'garudaIso'
+          && isValidModuleId(componentId)
+          && isAdmin()
+          && isValidIntegrationStatusRecord(incoming(), componentId)
+          && incoming().updatedAt == request.time;
+      }
     }
 
     match /users/{userId} {
@@ -130,6 +352,20 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'interfaceMode', 'activeWorkspace', 'wallpaperId', 'updatedAt']);
       allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      match /workspaces/{workspaceId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(workspaceId) && isOwner(userId);
+        allow create: if isValidId(workspaceId) && isVerifiedOwner(userId)
+          && isValidWorkspaceConfig(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(workspaceId) && isVerifiedOwner(userId)
+          && isValidWorkspaceConfig(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['workspaceNumber', 'label', 'preferredMode', 'pinnedModules', 'updatedAt']);
+        allow delete: if isValidId(workspaceId) && isVerifiedOwner(userId);
+      }
 
       match /enginePolicy/{policyId} {
         allow list: if isOwner(userId);
@@ -196,6 +432,20 @@ service cloud.firestore {
         allow delete: if isValidId(snapshotId) && isVerifiedOwner(userId);
       }
 
+      match /notifications/{notificationId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(notificationId) && isOwner(userId);
+        allow create: if isValidId(notificationId) && isVerifiedOwner(userId)
+          && isValidUserNotification(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(notificationId) && isVerifiedOwner(userId)
+          && isValidUserNotification(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(notificationId) && isVerifiedOwner(userId);
+      }
+
       match /aiConversations/{messageId} {
         allow list: if isOwner(userId);
         allow get: if isValidId(messageId) && isOwner(userId);
@@ -203,6 +453,14 @@ service cloud.firestore {
           && isValidAiMessage(incoming(), userId)
           && incoming().createdAt == request.time;
         allow delete: if isValidId(messageId) && isVerifiedOwner(userId);
+      }
+
+      match /auditEvents/{eventId} {
+        allow list: if isOwner(userId);
+        allow get: if isValidId(eventId) && isOwner(userId);
+        allow create: if isValidId(eventId) && isVerifiedOwner(userId)
+          && isValidUserAuditEvent(incoming(), userId)
+          && incoming().createdAt == request.time;
       }
     }
   }

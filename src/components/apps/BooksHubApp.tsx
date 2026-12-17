@@ -1,8 +1,65 @@
 import React, { useState } from "react";
-import { CheckCircle2, Clock, FolderGit2, Layers, ShieldAlert } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Cpu,
+  Disc,
+  Download,
+  ExternalLink,
+  FolderGit2,
+  GitBranch,
+  Layers,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Terminal,
+} from "lucide-react";
 import { useBooksOS } from "../../context/BooksOSContext";
 import { MODULE_REGISTRY } from "../../data/seedData";
+import { GARUDA_APP_REWIRING } from "../../data/garudaIsoSpec";
+import { DEV_APP_URL, PUBLISHED_APP_URL } from "../../utils/ecosystemControl";
+import { buildBooksOsCompleteManual } from "../../utils/manualExport";
 import { ModuleIcon } from "../shell/ModuleIcon";
+
+const CUTTLEFISH_CHECKLIST_KEY = "booksos_cuttlefish_checklist";
+
+const CUTTLEFISH_STEPS = [
+  {
+    id: "repo_init",
+    title: "1. Sync android17-qpr2-release Source",
+    command:
+      "repo init -u https://android.googlesource.com/platform/manifest -b android17-qpr2-release && repo sync -c -j8",
+    note: "Run on a 64-bit Ubuntu/Arch Linux build host with at least 350 GB free SSD space.",
+  },
+  {
+    id: "lunch_cf",
+    title: "2. Select Cuttlefish Virtual Target",
+    command: "source build/envsetup.sh && lunch aosp_cf_x86_64_only_phone-trunk_staging-userdebug",
+    note: "Targets generic AOSP Cuttlefish x86_64 without unverified proprietary blobs.",
+  },
+  {
+    id: "launch_cvd",
+    title: "3. Build & Launch KVM Virtual Device",
+    command: "m -j$(nproc) && launch_cvd --daemon",
+    note: "Requires /dev/kvm virtualization enabled on the build workstation.",
+  },
+  {
+    id: "boot_prop",
+    title: "4. Verify Clean Boot Completion",
+    command: "adb wait-for-device shell getprop sys.boot_completed",
+    note: "Must return `1` before progressing to BooksOSLauncher integration.",
+  },
+  {
+    id: "selinux",
+    title: "5. Audit SELinux Enforcing Posture",
+    command: "adb shell getenforce",
+    note: "Must report `Enforcing` cleanly with zero fatal init denials.",
+  },
+];
 
 const AOSP_MILESTONES = [
   {
@@ -50,83 +107,394 @@ const AOSP_MILESTONES = [
 ];
 
 export function BooksHubApp() {
-  const { openModule } = useBooksOS();
-  const [tab, setTab] = useState<"modules" | "aosp">("modules");
+  const {
+    openModule,
+    isAdmin,
+    isPrimaryAdmin,
+    garudaIsoConfig,
+    moduleOverrides,
+    enginePolicy,
+    activeMode,
+    activeWorkspace,
+    pushNotification,
+    ecosystemProbes,
+    probingEcosystem,
+    refreshEcosystemProbes,
+    releaseChannels,
+    saveReleaseRecord,
+    promoteReleaseRecord,
+  } = useBooksOS();
+  const [tab, setTab] = useState<"ecosystem" | "modules" | "garuda" | "aosp" | "releases">("ecosystem");
+  const [promoFeedback, setPromoFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [editingReleaseId, setEditingReleaseId] = useState<string | null>(null);
+  const [notesDraft, setNotesDraft] = useState("");
+  const [issuesDraft, setIssuesDraft] = useState("");
+  const [rollbackDraft, setRollbackDraft] = useState("");
+  const [cfChecks, setCfChecks] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(CUTTLEFISH_CHECKLIST_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const toggleCfStep = (id: string) => {
+    setCfChecks((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try {
+        localStorage.setItem(CUTTLEFISH_CHECKLIST_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  const cfCompletedCount = CUTTLEFISH_STEPS.filter((s) => cfChecks[s.id]).length;
+
+  const getModuleEnabled = (id: string) => {
+    const ov = moduleOverrides[id];
+    return ov ? ov.enabled : garudaIsoConfig.enabledModules.includes(id as typeof garudaIsoConfig.enabledModules[number]);
+  };
+
+  const handleDownloadManual = () => {
+    const md = buildBooksOsCompleteManual({
+      isoConfig: garudaIsoConfig,
+      moduleOverrides,
+      enginePolicy,
+      activeMode,
+      activeWorkspace,
+    });
+    const blob = new Blob([md], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "BOOKSOS_COMPLETE_MANUAL.md";
+    link.click();
+    URL.revokeObjectURL(url);
+    pushNotification("Manual Downloaded", "Saved BOOKSOS_COMPLETE_MANUAL.md with complete system & ISO documentation.");
+  };
+
+  const connectedCount = ecosystemProbes.filter((p) => p.status === "connected").length;
+  const externalCount = ecosystemProbes.filter((p) => p.status === "external_host_required").length;
 
   return (
     <div className="p-5 md:p-6 space-y-5 max-w-5xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-400/15 pb-4">
         <div>
-          <h3 className="text-xl font-bold text-white">BooksOS Hub & Firmware Foundation</h3>
+          <h3 className="text-xl font-bold text-white">BooksOS Hub, Ecosystem & Release Control</h3>
           <p className="text-xs text-slate-400 mt-1">
-            Ecosystem module catalog, implementation status, and AOSP Cuttlefish firmware engineering progress.
+            Evidence-based subsystem probes, 13-module registry, Garuda ISO rewiring, AOSP Cuttlefish status, and release channels.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900/80 border border-slate-700/50">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setTab("modules")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
-              tab === "modules" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
-            }`}
+            onClick={handleDownloadManual}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white whitespace-nowrap"
           >
-            OS Modules ({MODULE_REGISTRY.length})
+            <Download className="w-3.5 h-3.5" />
+            <span>Download Manual (.md)</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setTab("aosp")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
-              tab === "aosp" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
-            }`}
-          >
-            AOSP Foundation
-          </button>
+
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-900/80 border border-slate-700/50">
+            <button
+              type="button"
+              onClick={() => setTab("ecosystem")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
+                tab === "ecosystem" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Ecosystem Status
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("modules")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
+                tab === "modules" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              OS Modules ({MODULE_REGISTRY.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("garuda")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
+                tab === "garuda" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Garuda ISO
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("aosp")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
+                tab === "aosp" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              AOSP Firmware
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("releases")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
+                tab === "releases" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Release Channels
+            </button>
+          </div>
         </div>
       </div>
 
-      {tab === "modules" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {MODULE_REGISTRY.map((mod) => (
-            <div
-              key={mod.id}
-              className="p-4 rounded-xl bg-slate-900/60 border border-slate-700/45 flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-blue-300">
-                      <ModuleIcon id={mod.id} className="w-4 h-4" />
-                    </span>
-                    <span className="text-sm font-bold text-white">{mod.name}</span>
-                  </div>
-                  <span className="text-[11px] font-mono text-slate-400">v{mod.version}</span>
+      {tab === "ecosystem" && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl bg-slate-900/70 border border-cyan-400/25 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <Activity className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-slate-300 space-y-1">
+                <div className="font-bold text-white">
+                  Live Verification Summary · {connectedCount} Connected · {externalCount} External Build Targets
                 </div>
-                <p className="text-xs text-slate-400">{mod.description}</p>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
-                <span
-                  className={
-                    mod.status === "Implemented"
-                      ? "text-emerald-400"
-                      : mod.status === "Prototype"
-                      ? "text-cyan-300"
-                      : "text-amber-300"
-                  }
-                >
-                  {mod.status}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openModule(mod.id)}
-                  className="px-3 py-1 rounded-lg bg-blue-600/25 hover:bg-blue-600 text-blue-200 hover:text-white transition-colors font-medium"
-                >
-                  Open
-                </button>
+                <p>
+                  Statuses are verified at runtime against `/api/health`, Workbox registration, Firebase Auth/Firestore, and `booksos-garuda-iso-profile.json` schema validation.
+                </p>
               </div>
             </div>
-          ))}
+            <button
+              type="button"
+              disabled={probingEcosystem}
+              onClick={() => void refreshEcosystemProbes()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-white shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${probingEcosystem ? "animate-spin" : ""}`} />
+              <span>{probingEcosystem ? "Probing..." : "Re-run Live Probes"}</span>
+            </button>
+          </div>
+
+          {/* Live Environment & Endpoints */}
+          <div className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Live Environments &amp; Endpoints
+            </span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+              <a
+                href={PUBLISHED_APP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 hover:underline whitespace-nowrap"
+              >
+                <span>Shared Published App</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+              <a
+                href={DEV_APP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
+              >
+                <span>Development App</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+              <a
+                href="/api/health"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-blue-300 hover:text-blue-200 hover:underline whitespace-nowrap font-mono"
+              >
+                <span>/api/health</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+              <a
+                href="/manifest.webmanifest"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-blue-300 hover:text-blue-200 hover:underline whitespace-nowrap font-mono"
+              >
+                <span>/manifest.webmanifest</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {ecosystemProbes.map((probe) => {
+              const statusMeta =
+                probe.status === "connected"
+                  ? { label: "Verified Connected", cls: "text-emerald-300 bg-emerald-500/15 border-emerald-500/35" }
+                  : probe.status === "external_host_required"
+                  ? { label: "External Host Required", cls: "text-amber-300 bg-amber-500/15 border-amber-500/35" }
+                  : probe.status === "pending"
+                  ? { label: "Standby / Pending", cls: "text-cyan-300 bg-cyan-500/15 border-cyan-500/35" }
+                  : probe.status === "degraded"
+                  ? { label: "Degraded", cls: "text-rose-300 bg-rose-500/15 border-rose-500/35" }
+                  : { label: "Not Connected", cls: "text-slate-300 bg-slate-800 border-slate-700" };
+
+              return (
+                <div
+                  key={probe.componentId}
+                  className="p-4 rounded-xl bg-slate-900/60 border border-slate-700/45 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                        {probe.layer}
+                      </div>
+                      <div className="text-sm font-bold text-white truncate">{probe.label}</div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-md border text-[10px] font-mono shrink-0 ${statusMeta.cls}`}>
+                      {statusMeta.label}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">{probe.evidence}</p>
+                  <div className="text-[10px] font-mono text-slate-500">
+                    Probed {new Date(probe.verifiedAt).toLocaleTimeString()}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {tab === "modules" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {MODULE_REGISTRY.map((mod) => {
+            const isoEnabled = getModuleEnabled(mod.id);
+            const ov = moduleOverrides[mod.id];
+            return (
+              <div
+                key={mod.id}
+                className="p-4 rounded-xl bg-slate-900/60 border border-slate-700/45 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-blue-300 shrink-0">
+                        <ModuleIcon id={mod.id} className="w-4 h-4" />
+                      </span>
+                      <span className="text-sm font-bold text-white truncate">{mod.name}</span>
+                      {!isoEnabled && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-mono shrink-0">
+                          Admin Disabled
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-400 shrink-0">v{mod.version}</span>
+                  </div>
+                  <p className="text-xs text-slate-400">{ov?.rewiredBehavior || mod.description}</p>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
+                  <span
+                    className={
+                      mod.status === "Implemented"
+                        ? "text-emerald-400"
+                        : mod.status === "Prototype"
+                        ? "text-cyan-300"
+                        : "text-amber-300"
+                    }
+                  >
+                    {mod.status}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => openModule("installer")}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium"
+                      >
+                        Edit in ISO Studio
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openModule(mod.id)}
+                      className="px-3 py-1 rounded-lg bg-blue-600/25 hover:bg-blue-600 text-blue-200 hover:text-white transition-colors font-medium"
+                    >
+                      Open
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === "garuda" && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl bg-slate-900/70 border border-cyan-400/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <Disc className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
+                <div className="text-xs text-slate-300 space-y-1">
+                  <div className="font-bold text-white">
+                    {garudaIsoConfig.isoName} · Kernel: <span className="font-mono text-cyan-300">{garudaIsoConfig.baseKernel}</span>
+                  </div>
+                  <p>
+                    Build Command: <span className="font-mono text-cyan-200">{garudaIsoConfig.rewireCommand}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => openModule("installer")}
+                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white shrink-0"
+              >
+                {isAdmin ? "Edit in ISO Studio" : "Open ISO Studio"}
+              </button>
+            </div>
+            <pre className="text-[11px] font-mono text-slate-300 bg-slate-950/70 border border-slate-800 rounded-xl p-3 whitespace-pre-wrap leading-relaxed">
+              {garudaIsoConfig.buildInstructions}
+            </pre>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {GARUDA_APP_REWIRING.map((item) => {
+              const ov = moduleOverrides[item.moduleId];
+              const enabled = getModuleEnabled(item.moduleId);
+              const systemdUnit = ov?.systemdUnit || item.systemdUnit;
+              const behavior = ov?.rewiredBehavior || item.rewiredBehavior;
+              const instructions = ov?.instructions || item.instructions;
+              const packages = ov?.packagesText
+                ? ov.packagesText.split(",").map((s) => s.trim()).filter(Boolean)
+                : item.packages;
+
+              return (
+                <div
+                  key={item.moduleId}
+                  className={`p-4 rounded-xl border space-y-2 ${
+                    enabled
+                      ? "bg-slate-900/60 border-slate-700/45"
+                      : "bg-slate-950/60 border-slate-800/80 opacity-80"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Cpu className="w-4 h-4 text-blue-400 shrink-0" />
+                      <span className="text-sm font-bold text-white truncate">{item.moduleName}</span>
+                      {!enabled && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-mono">
+                          Disabled
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-mono text-cyan-300 shrink-0">{systemdUnit}</span>
+                  </div>
+                  <p className="text-xs text-slate-300">{behavior}</p>
+                  <p className="text-[11px] text-slate-400 bg-slate-950/60 rounded-lg px-2.5 py-1.5 border border-slate-800/70">
+                    {instructions}
+                  </p>
+                  <div className="text-[11px] font-mono text-slate-400 pt-1.5 border-t border-slate-800">
+                    Packages: {packages.join(", ")}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -134,13 +502,93 @@ export function BooksHubApp() {
         <div className="space-y-4">
           <div className="p-4 rounded-xl bg-slate-900/70 border border-blue-400/25 flex items-start gap-3">
             <FolderGit2 className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
-            <div className="text-xs text-slate-300 space-y-1">
+            <div className="text-xs text-slate-300 space-y-2 flex-1">
               <div className="font-bold text-white">
                 Target Branch: android17-qpr2-release · Virtual Target: aosp_cf_x86_64_only_phone
               </div>
               <p>
-                Hardware target is intentionally undecided. Repository files are scaffolded under <span className="font-mono text-cyan-300">BooksOS-Firmware/</span> with build scripts, Soong/product makefiles, Cuttlefish boot verification, and security documentation. Compilation requires an external 64-bit Linux AOSP workstation with KVM.
+                Hardware target is undecided — physical device flashing requires passing the formal qualification gate in <span className="font-mono text-cyan-300">docs/DEVICE_QUALIFICATION_TEMPLATE.md</span>. Repository files live under <span className="font-mono text-cyan-300">BooksOS-Firmware/</span> for 64-bit Linux KVM build hosts.
               </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5">
+                <a
+                  href="https://android.googlesource.com/platform/manifest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
+                >
+                  <span>AOSP Platform Manifest</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+                <a
+                  href="https://source.android.com/docs/devices/cuttlefish"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 hover:underline whitespace-nowrap"
+                >
+                  <span>Android Cuttlefish Docs</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive Cuttlefish Build & Boot Verification Checklist */}
+          <div className="p-4 rounded-xl bg-slate-950/75 border border-cyan-400/25 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-white">
+                <Terminal className="w-4 h-4 text-cyan-400" />
+                <span>Cuttlefish AOSP 17 Verification Checklist</span>
+              </div>
+              <span className="text-xs font-mono tabular-nums text-cyan-300">
+                {cfCompletedCount} / {CUTTLEFISH_STEPS.length} verified
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {CUTTLEFISH_STEPS.map((step) => {
+                const done = Boolean(cfChecks[step.id]);
+                return (
+                  <div
+                    key={step.id}
+                    className={`p-3 rounded-lg border space-y-1.5 transition-colors ${
+                      done
+                        ? "bg-emerald-500/10 border-emerald-500/35"
+                        : "bg-slate-900/70 border-slate-800"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={done}
+                          onChange={() => toggleCfStep(step.id)}
+                          className="accent-emerald-500 w-4 h-4"
+                        />
+                        <span>{step.title}</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(step.command);
+                            pushNotification("Command Copied", step.title);
+                          } catch {
+                            // Ignore clipboard errors
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-cyan-300"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Copy</span>
+                      </button>
+                    </div>
+                    <div className="font-mono text-[11px] text-cyan-200 bg-slate-950 rounded px-2.5 py-1 break-all">
+                      {step.command}
+                    </div>
+                    <p className="text-[11px] text-slate-400">{step.note}</p>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -160,9 +608,9 @@ export function BooksHubApp() {
                   <p className="text-xs text-slate-400">{ms.detail}</p>
                 </div>
                 <div className="flex items-center gap-1.5 text-xs font-mono shrink-0">
-                  {ms.status.includes("Blocked") ? (
+                  {ms.status.includes("Blocked") || ms.status.includes("Waiting") ? (
                     <ShieldAlert className="w-4 h-4 text-amber-400" />
-                  ) : ms.status.includes("Created") ? (
+                  ) : ms.status.includes("Defined") || ms.status.includes("Ready") ? (
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                   ) : (
                     <Clock className="w-4 h-4 text-cyan-400" />
@@ -171,6 +619,219 @@ export function BooksHubApp() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+      {tab === "releases" && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl bg-slate-900/70 border border-blue-400/25 flex items-start gap-3">
+            <GitBranch className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-slate-300 space-y-1">
+              <div className="font-bold text-white">
+                Separated Release Channels (DEVELOPMENT &rarr; PRE-RELEASE &rarr; PUBLISHED)
+              </div>
+              <p>
+                Development builds can never auto-promote directly to PUBLISHED. Candidates must pass regression &amp; security reviews in PRE-RELEASE before Primary Admin approval.
+              </p>
+            </div>
+          </div>
+
+          {promoFeedback && (
+            <div
+              className={`p-3 rounded-xl border text-xs ${
+                promoFeedback.ok
+                  ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-200"
+                  : "bg-rose-500/15 border-rose-500/35 text-rose-200"
+              }`}
+            >
+              {promoFeedback.msg}
+            </div>
+          )}
+
+          <div className="space-y-3">
+            {releaseChannels.map((rel) => {
+              const isEditing = editingReleaseId === rel.id;
+              return (
+                <div
+                  key={rel.id}
+                  className="p-4 rounded-xl bg-slate-900/65 border border-slate-700/50 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
+                          rel.channel === "PUBLISHED"
+                            ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-300"
+                            : rel.channel === "PRE-RELEASE"
+                            ? "bg-amber-500/20 border-amber-400/40 text-amber-300"
+                            : "bg-blue-500/20 border-blue-400/40 text-cyan-300"
+                        }`}
+                      >
+                        {rel.channel}
+                      </span>
+                      <span className="text-sm font-bold text-white">v{rel.version}</span>
+                    </div>
+                    <a
+                      href={rel.environmentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-mono text-cyan-300 hover:text-cyan-200 hover:underline break-all"
+                    >
+                      <span>{rel.environmentUrl}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                    <span className="inline-flex items-center gap-1 text-slate-200">
+                      {rel.regressionPassed ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                      )}
+                      Regression: {rel.regressionPassed ? "Passed" : "Pending"}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-slate-200">
+                      {rel.securityReviewed ? (
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                      )}
+                      Security Review: {rel.securityReviewed ? "Approved" : "Pending"}
+                    </span>
+                    <span className="text-slate-500 font-mono">
+                      Updated {new Date(rel.updatedAt).toLocaleDateString()}
+                    </span>
+                  </div>
+
+                  {isEditing ? (
+                    <div className="space-y-2 text-xs pt-2 border-t border-slate-800">
+                      <div>
+                        <label className="block text-slate-400 mb-1">Release Notes</label>
+                        <textarea
+                          rows={2}
+                          value={notesDraft}
+                          onChange={(e) => setNotesDraft(e.target.value)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Known Issues</label>
+                        <input
+                          type="text"
+                          value={issuesDraft}
+                          onChange={(e) => setIssuesDraft(e.target.value)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-400 mb-1">Recovery / Rollback Procedure</label>
+                        <input
+                          type="text"
+                          value={rollbackDraft}
+                          onChange={(e) => setRollbackDraft(e.target.value)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingReleaseId(null)}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await saveReleaseRecord({
+                              ...rel,
+                              releaseNotes: notesDraft,
+                              knownIssues: issuesDraft,
+                              rollbackProcedure: rollbackDraft,
+                            });
+                            setEditingReleaseId(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                        >
+                          Save Release Notes
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 text-xs text-slate-300">
+                      <p>
+                        <span className="text-slate-500 font-semibold">Release Notes: </span>
+                        {rel.releaseNotes}
+                      </p>
+                      {rel.knownIssues && (
+                        <p>
+                          <span className="text-slate-500 font-semibold">Known Issues: </span>
+                          {rel.knownIssues}
+                        </p>
+                      )}
+                      <p>
+                        <span className="text-slate-500 font-semibold">Recovery Procedure: </span>
+                        {rel.rollbackProcedure}
+                      </p>
+                    </div>
+                  )}
+
+                  {isAdmin && !isEditing && (
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingReleaseId(rel.id);
+                          setNotesDraft(rel.releaseNotes);
+                          setIssuesDraft(rel.knownIssues);
+                          setRollbackDraft(rel.rollbackProcedure);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200"
+                      >
+                        Edit Notes
+                      </button>
+                      {rel.channel === "DEVELOPMENT" && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await promoteReleaseRecord(rel.id, "PRE-RELEASE");
+                            setPromoFeedback({
+                              ok: res.ok,
+                              msg: res.ok
+                                ? `Promoted v${rel.version} to PRE-RELEASE.`
+                                : res.error || "Promotion blocked.",
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-600/80 hover:bg-amber-500 text-[11px] font-semibold text-white"
+                        >
+                          <span>Promote to PRE-RELEASE</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      )}
+                      {rel.channel === "PRE-RELEASE" && isPrimaryAdmin && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await promoteReleaseRecord(rel.id, "PUBLISHED");
+                            setPromoFeedback({
+                              ok: res.ok,
+                              msg: res.ok
+                                ? `Promoted v${rel.version} to PUBLISHED.`
+                                : res.error || "Promotion blocked.",
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-semibold text-white"
+                        >
+                          <span>Approve PUBLISHED</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

@@ -13,6 +13,8 @@ export type ModuleId =
   | "installer"
   | "assistant";
 
+export type AppWindowId = ModuleId | "vmware";
+
 export type InterfaceMode = "desktop" | "gaming" | "reading" | "productivity";
 
 export type PerformanceProfile = "gaming" | "balanced" | "power_saver" | "custom";
@@ -66,16 +68,33 @@ export interface GameItem {
   favorite: boolean;
   coverUrl?: string;
   profile: "Performance" | "Balanced" | "Battery";
+  useGamemode?: boolean;
+  useMangohud?: boolean;
+  protonRuntime?: "Proton Experimental" | "Proton GE" | "Native Linux";
 }
 
 export interface EmulatorEntry {
   id: string;
   name: string;
   system: string;
-  category: "Retro Consoles" | "Handhelds" | "Classic Arcade" | "Home Computers" | "Modern Systems";
-  compatibility: "Verified" | "Hardware Dependent" | "Experimental";
+  category:
+    | "All-in-One Hub"
+    | "Consoles"
+    | "Microcomputers & Classic Macs"
+    | "Android"
+    | "Retro Consoles"
+    | "Handhelds"
+    | "Classic Arcade"
+    | "Home Computers"
+    | "Modern Systems";
+  compatibility: "Verified" | "Hardware Dependent" | "Experimental" | "Extra Config";
   requirements: string;
-  status: "Configured" | "Ready" | "Requires User BIOS";
+  status: "Configured" | "Ready" | "Requires User BIOS" | "External Setup";
+  summary?: string;
+  installCommand?: string;
+  launchCommand?: string;
+  docsUrl?: string;
+  links?: Array<{ label: string; url: string }>;
 }
 
 export interface BenchmarkItem {
@@ -107,12 +126,56 @@ export interface SnapshotItem {
   createdAt: string;
 }
 
-export interface AiPendingConfirmation {
-  type: "workload_allocation";
-  gamingPercent: number;
-  miningPercent: number;
-  reason: string;
+export interface PortableSnapshotBundle {
+  schemaVersion: 1;
+  app: "BOOKS OS";
+  exportedAt: string;
+  interfaceMode: InterfaceMode;
+  activeWorkspace: 1 | 2 | 3;
+  enginePolicy: EnginePolicy;
+  garudaIso?: {
+    isoName: string;
+    baseKernel: string;
+    rewireCommand: string;
+    buildInstructions: string;
+    selectedBundles: string[];
+    enabledModules: ModuleId[];
+  };
+  notesCount: number;
+  tasksCount: number;
+  booksCount: number;
+  notes?: NoteItem[];
+  tasks?: TaskItem[];
+  integritySha256?: string;
 }
+
+export type AiPendingConfirmation =
+  | {
+      type: "workload_allocation";
+      gamingPercent: number;
+      miningPercent: number;
+      reason: string;
+    }
+  | {
+      type: "garuda_iso_config";
+      isoName?: string;
+      baseKernel?: string;
+      rewireCommand?: string;
+      buildInstructions?: string;
+      selectedBundles?: string[];
+      reason: string;
+    }
+  | {
+      type: "garuda_module_override";
+      moduleId: ModuleId;
+      enabled?: boolean;
+      systemdUnit?: string;
+      packagesText?: string;
+      rewiredBehavior?: string;
+      instructions?: string;
+      isoMountPath?: string;
+      reason: string;
+    };
 
 export interface AiChatMessage {
   id: string;
@@ -126,7 +189,7 @@ export interface AiChatMessage {
 }
 
 export interface OsWindowState {
-  id: ModuleId;
+  id: AppWindowId;
   title: string;
   isOpen: boolean;
   isMinimized: boolean;
@@ -155,4 +218,46 @@ export interface ModuleRegistryItem {
   status: "Implemented" | "Prototype" | "Requires System Privileges";
   description: string;
   pinned?: boolean;
+}
+
+export interface AuditEventItem {
+  id: string;
+  scope: "user" | "admin";
+  actorUid: string;
+  actorEmail?: string;
+  category: "ai_tool" | "policy" | "recovery" | "security" | "iso" | "release";
+  action: string;
+  detail: string;
+  outcome: "approved" | "declined" | "executed" | "rejected";
+  createdAt: string;
+}
+
+export interface ReleaseChannelRecord {
+  id: string;
+  channel: "DEVELOPMENT" | "PRE-RELEASE" | "PUBLISHED";
+  version: string;
+  environmentUrl: string;
+  releaseNotes: string;
+  knownIssues: string;
+  rollbackProcedure: string;
+  securityReviewed: boolean;
+  regressionPassed: boolean;
+  updatedByUid: string;
+  updatedAt: string;
+}
+
+export type IntegrationProbeStatus =
+  | "connected"
+  | "degraded"
+  | "external_host_required"
+  | "pending"
+  | "disconnected";
+
+export interface EcosystemProbeItem {
+  componentId: string;
+  label: string;
+  layer: "Cloud & AI" | "Runtime & PWA" | "Desktop & Compute" | "External Build Targets";
+  status: IntegrationProbeStatus;
+  evidence: string;
+  verifiedAt: string;
 }

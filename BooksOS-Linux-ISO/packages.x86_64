@@ -1,0 +1,55 @@
+# BOOKS OS — Garuda / Arch Linux ISO Package Manifest (x86_64)
+
+# Base kernel & Btrfs snapshot stack
+base
+linux-zen
+linux-zen-headers
+linux-firmware
+btrfs-progs
+snapper
+snap-pac
+grub
+grub-btrfs
+efibootmgr
+dosfstools
+
+# Hybrid Midnight Blue KDE Plasma & Display Server
+xorg
+wayland
+plasma-meta
+sddm
+konsole
+dolphin
+kate
+
+# BOOKS OS Gaming & Emulation Stack
+steam
+gamemode
+lib32-gamemode
+mangohud
+gamescope
+retroarch
+pipewire
+pipewire-pulse
+wireplumber
+
+# System, Network, Security & Installer
+networkmanager
+bluez
+bluez-utils
+ufw
+calamares
+gparted
+usbutils
+python
+nodejs
+npm
+chromium
+git
+
+# VirtualBox, VMware & QEMU guest integration
+virtualbox-guest-utils
+open-vm-tools
+xf86-video-vmware
+xf86-input-vmmouse
+qemu-guest-agent

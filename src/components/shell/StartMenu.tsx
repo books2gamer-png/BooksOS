@@ -24,6 +24,9 @@ export function StartMenu() {
     activeMode,
     setActiveMode,
     user,
+    isAdmin,
+    garudaIsoConfig,
+    moduleOverrides,
     signIn,
     signOut,
   } = useBooksOS();
@@ -32,7 +35,24 @@ export function StartMenu() {
   const [category, setCategory] = useState<string>("All");
 
   const filteredModules = useMemo(() => {
-    return MODULE_REGISTRY.filter((m) => {
+    const entries = [
+      ...MODULE_REGISTRY.map((m) => ({
+        id: m.id as "vmware" | typeof m.id,
+        name: m.name,
+        category: m.category,
+        description: m.description,
+        isCoreModule: true,
+      })),
+      {
+        id: "vmware" as const,
+        name: "VMware Workstation",
+        category: "Developer Tools" as const,
+        description:
+          "Virtual machine console, simulated Garuda/Android guest boot shell, hardware editor, and .vmx exporter for VMware Workstation, Fusion & ESXi.",
+        isCoreModule: false,
+      },
+    ];
+    return entries.filter((m) => {
       const matchesCat = category === "All" || m.category === category;
       const q = query.trim().toLowerCase();
       const matchesQuery =
@@ -102,29 +122,48 @@ export function StartMenu() {
 
       {/* Application Drawer Grid */}
       <div className="p-4 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2.5 flex-1">
-        {filteredModules.map((mod) => (
-          <button
-            key={mod.id}
-            type="button"
-            onClick={() => openModule(mod.id)}
-            className="group text-left p-3 rounded-xl bg-slate-900/50 hover:bg-blue-600/15 border border-slate-700/40 hover:border-blue-400/40 transition-all flex flex-col gap-2"
-          >
-            <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-lg bg-blue-500/15 text-blue-300 group-hover:text-cyan-300 flex items-center justify-center">
-                <ModuleIcon id={mod.id} className="w-5 h-5" />
+        {filteredModules.map((mod) => {
+          const ov = mod.isCoreModule ? moduleOverrides[mod.id] : undefined;
+          const isoEnabled = mod.isCoreModule
+            ? ov
+              ? ov.enabled
+              : garudaIsoConfig.enabledModules.includes(mod.id as keyof typeof moduleOverrides & (typeof garudaIsoConfig.enabledModules)[number])
+            : true;
+          return (
+            <button
+              key={mod.id}
+              type="button"
+              onClick={() => openModule(mod.id)}
+              className={`group text-left p-3 rounded-xl border transition-all flex flex-col gap-2 ${
+                isoEnabled
+                  ? "bg-slate-900/50 hover:bg-blue-600/15 border-slate-700/40 hover:border-blue-400/40"
+                  : "bg-slate-950/60 hover:bg-slate-900/70 border-slate-800/70 opacity-75"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <div className="w-9 h-9 rounded-lg bg-blue-500/15 text-blue-300 group-hover:text-cyan-300 flex items-center justify-center shrink-0">
+                  <ModuleIcon id={mod.id} className="w-5 h-5" />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {!isoEnabled && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-mono">
+                      ISO Off
+                    </span>
+                  )}
+                  <span className="text-[11px] text-slate-400">{mod.category}</span>
+                </div>
               </div>
-              <span className="text-[11px] text-slate-400">{mod.category}</span>
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-slate-100 group-hover:text-white">
-                {mod.name}
+              <div>
+                <div className="text-sm font-semibold text-slate-100 group-hover:text-white">
+                  {mod.name}
+                </div>
+                <p className="text-xs text-slate-400 line-clamp-2 mt-0.5">
+                  {ov?.rewiredBehavior || mod.description}
+                </p>
               </div>
-              <p className="text-xs text-slate-400 line-clamp-2 mt-0.5">
-                {mod.description}
-              </p>
-            </div>
-          </button>
-        ))}
+            </button>
+          );
+        })}
         {filteredModules.length === 0 && (
           <div className="col-span-full py-10 text-center text-sm text-slate-400">
             No matching applications in this category.
@@ -153,7 +192,12 @@ export function StartMenu() {
         </div>
 
         {user ? (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {isAdmin && (
+              <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/35 text-[10px] font-semibold text-emerald-300">
+                Admin
+              </span>
+            )}
             <span className="text-xs text-slate-300 truncate max-w-[160px]">
               {user.displayName || user.email}
             </span>

@@ -5,7 +5,7 @@ import { LeftTaskbar } from "./components/shell/LeftTaskbar";
 import { StartMenu } from "./components/shell/StartMenu";
 import { DesktopWindow } from "./components/shell/DesktopWindow";
 import { UniversalSearchModal } from "./components/shell/UniversalSearchModal";
-import { OfflineIndicator } from "./components/shell/PWAInstallButton";
+import { OfflineIndicator, PWAUpdateBanner } from "./components/shell/PWAInstallButton";
 import { BooksEngineApp } from "./components/apps/BooksEngineApp";
 import { GamingCenterApp } from "./components/apps/GamingCenterApp";
 import { MiningCenterApp } from "./components/apps/MiningCenterApp";
@@ -19,7 +19,8 @@ import { InstallerApp } from "./components/apps/InstallerApp";
 import { SecurityApp } from "./components/apps/SecurityApp";
 import { RecoveryApp } from "./components/apps/RecoveryApp";
 import { BooksHubApp } from "./components/apps/BooksHubApp";
-import type { ModuleId } from "./types/booksos";
+import { VmwareApp } from "./components/apps/VmwareApp";
+import type { AppWindowId } from "./types/booksos";
 
 class OsErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -56,7 +57,7 @@ class OsErrorBoundary extends React.Component<
   }
 }
 
-function renderModuleContent(id: ModuleId) {
+function renderModuleContent(id: AppWindowId) {
   switch (id) {
     case "engine":
       return <BooksEngineApp />;
@@ -84,6 +85,8 @@ function renderModuleContent(id: ModuleId) {
       return <RecoveryApp />;
     case "hub":
       return <BooksHubApp />;
+    case "vmware":
+      return <VmwareApp />;
     default:
       return null;
   }
@@ -99,6 +102,7 @@ function BooksOSShell() {
       <StartMenu />
       <UniversalSearchModal />
       <OfflineIndicator />
+      <PWAUpdateBanner />
       {windows.map((win) => (
         <DesktopWindow key={win.id} win={win}>
           {renderModuleContent(win.id)}

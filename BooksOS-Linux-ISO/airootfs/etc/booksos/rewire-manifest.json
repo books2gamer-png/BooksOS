@@ -1,0 +1,99 @@
+{
+  "isoProfile": "booksos-garuda-gaming-x86_64",
+  "baseDistro": "Garuda Linux / Arch Linux (linux-zen)",
+  "filesystem": "btrfs (compress=zstd:1, @, @home, @snapshots)",
+  "bootMode": "UEFI + BIOS Hybrid ISO",
+  "rewiredModules": [
+    {
+      "id": "engine",
+      "name": "BOOKS Engine",
+      "systemdUnit": "booksos-engine.service",
+      "nativeBinaries": ["gamemoded", "cpupower", "systemd-run"],
+      "rewireTarget": "CPU affinity & cgroup slice split (Gaming vs Compute) with lm-sensors thermal guard"
+    },
+    {
+      "id": "assistant",
+      "name": "BooksOS AI",
+      "systemdUnit": "booksos-shell.service",
+      "nativeBinaries": ["node", "chromium"],
+      "rewireTarget": "Local Express Gemini proxy (:3000) + PWA desktop window with controlled tool calls"
+    },
+    {
+      "id": "gaming",
+      "name": "Gaming Center",
+      "systemdUnit": "gamemoded.service",
+      "nativeBinaries": ["steam", "retroarch", "mangohud", "gamescope"],
+      "rewireTarget": "Native Vulkan/Proton launcher, RetroArch cores, MangoHud frame-time overlay"
+    },
+    {
+      "id": "mining",
+      "name": "Compute & Mining",
+      "systemdUnit": "garuda-play-compute.service",
+      "nativeBinaries": ["python3", "garuda-claim-api"],
+      "rewireTarget": "Resource-aware idle worker daemon yielding immediately on emulator/game launch"
+    },
+    {
+      "id": "library",
+      "name": "BooksOS Library",
+      "systemdUnit": "booksos-shell.service",
+      "nativeBinaries": ["chromium", "okular"],
+      "rewireTarget": "Offline-first IndexedDB + ~/Books Btrfs subvolume + Gemini document study tools"
+    },
+    {
+      "id": "productivity",
+      "name": "Workspace",
+      "systemdUnit": "booksos-shell.service",
+      "nativeBinaries": ["kate", "chromium"],
+      "rewireTarget": "Cloud Firestore synced Notes & Tasks + local Markdown workspace"
+    },
+    {
+      "id": "files",
+      "name": "Files & Storage",
+      "systemdUnit": "dbus-udisks2.service",
+      "nativeBinaries": ["dolphin", "lsblk", "sha256sum"],
+      "rewireTarget": "Btrfs storage inspector, local SHA-256 verification, and Dolphin file bridge"
+    },
+    {
+      "id": "connectivity",
+      "name": "Connectivity",
+      "systemdUnit": "NetworkManager.service",
+      "nativeBinaries": ["nmcli", "bluetoothctl", "lsusb"],
+      "rewireTarget": "NetworkManager + BlueZ + hidraw/Gamepad + USB-C OTG device inspector"
+    },
+    {
+      "id": "mobile",
+      "name": "BOOKS Mobile",
+      "systemdUnit": "adb.service",
+      "nativeBinaries": ["adb", "dd", "sha256sum"],
+      "rewireTarget": "Android USB-C OTG ISO staging, EtchDroid compatibility & BooksOS Companion APK"
+    },
+    {
+      "id": "installer",
+      "name": "OS Installer",
+      "systemdUnit": "calamares.service",
+      "nativeBinaries": ["calamares", "mkfs.btrfs", "grub-install"],
+      "rewireTarget": "10-step Calamares UEFI + Btrfs (@, @home, @snapshots) installer pipeline"
+    },
+    {
+      "id": "security",
+      "name": "Security Center",
+      "systemdUnit": "ufw.service",
+      "nativeBinaries": ["ufw", "pacman", "firejail"],
+      "rewireTarget": "UFW stateful firewall, Pacman/Garuda update gate, Firebase Auth identity"
+    },
+    {
+      "id": "recovery",
+      "name": "Recovery Manager",
+      "systemdUnit": "snapper-timeline.timer",
+      "nativeBinaries": ["snapper", "btrfs", "grub-mkconfig"],
+      "rewireTarget": "Snapper pre/post Pacman snapshots with GRUB bootable Btrfs rollback entries"
+    },
+    {
+      "id": "hub",
+      "name": "BooksOS Hub",
+      "systemdUnit": "booksos-shell.service",
+      "nativeBinaries": ["pacman", "garuda-gamer"],
+      "rewireTarget": "Unified catalog wiring Linux Pacman packages, AOSP Cuttlefish, and Android companion"
+    }
+  ]
+}

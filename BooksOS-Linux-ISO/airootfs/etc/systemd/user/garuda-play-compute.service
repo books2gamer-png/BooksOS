@@ -1,0 +1,15 @@
+[Unit]
+Description=Garuda Play-Compute Idle Resource Worker (Yields to Active Gaming)
+After=booksos-engine.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -m daemon.service_health --summary
+Restart=on-failure
+RestartSec=5
+Nice=15
+CPUWeight=20
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

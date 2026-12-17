@@ -1,11 +1,19 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { CheckCircle2, Circle, Clock, Plus, Trash2 } from "lucide-react";
 import { useBooksOS } from "../../context/BooksOSContext";
 import type { TaskItem } from "../../types/booksos";
 
 export function ProductivityApp() {
-  const { notes, saveNote, deleteNote, tasks, addTask, cycleTaskStatus, deleteTask } =
-    useBooksOS();
+  const {
+    notes,
+    saveNote,
+    deleteNote,
+    tasks,
+    addTask,
+    cycleTaskStatus,
+    deleteTask,
+    setUnsavedWork,
+  } = useBooksOS();
 
   const [tab, setTab] = useState<"tasks" | "notes">("tasks");
   const [newTaskTitle, setNewTaskTitle] = useState("");
@@ -15,6 +23,27 @@ export function ProductivityApp() {
   const activeNote = notes.find((n) => n.id === activeNoteId) ?? notes[0];
   const [noteTitle, setNoteTitle] = useState(activeNote?.title ?? "");
   const [noteContent, setNoteContent] = useState(activeNote?.content ?? "");
+
+  const isNoteDirty = Boolean(
+    activeNote && (noteTitle !== activeNote.title || noteContent !== activeNote.content)
+  );
+
+  useEffect(() => {
+    setUnsavedWork("notes", isNoteDirty);
+    return () => setUnsavedWork("notes", false);
+  }, [isNoteDirty, setUnsavedWork]);
+
+  useEffect(() => {
+    if (!activeNote) {
+      setNoteTitle("");
+      setNoteContent("");
+      return;
+    }
+    if (!isNoteDirty) {
+      setNoteTitle(activeNote.title);
+      setNoteContent(activeNote.content);
+    }
+  }, [activeNote?.id, activeNote?.title, activeNote?.content]);
 
   const handleSelectNote = (id: string) => {
     const found = notes.find((n) => n.id === id);

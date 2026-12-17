@@ -1,27 +1,126 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   BatteryCharging,
+  CheckCircle2,
   Cpu,
   Flame,
   Gamepad2,
   HardDrive,
+  Moon,
   Shield,
   Sliders,
+  Trophy,
   Zap,
 } from "lucide-react";
 import { useBooksOS } from "../../context/BooksOSContext";
-import type { PerformanceProfile } from "../../types/booksos";
+import type { EnginePolicy, PerformanceProfile } from "../../types/booksos";
+
+const BATTERY_GUARD_STORAGE_KEY = "booksos_auto_battery_guard";
 
 export function BooksEngineApp() {
-  const { enginePolicy, updateEnginePolicy, openModule, createSnapshot } = useBooksOS();
+  const { enginePolicy, updateEnginePolicy, openModule, createSnapshot, pushNotification } = useBooksOS();
+
+  const [autoGuardEnabled, setAutoGuardEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(BATTERY_GUARD_STORAGE_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const [batteryInfo, setBatteryInfo] = useState<{
+    supported: boolean;
+    levelPct: number | null;
+    charging: boolean;
+  }>({ supported: false, levelPct: null, charging: true });
+  const [guardTriggeredReason, setGuardTriggeredReason] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BATTERY_GUARD_STORAGE_KEY, String(autoGuardEnabled));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [autoGuardEnabled]);
+
+  useEffect(() => {
+    let mounted = true;
+    let cleanup: (() => void) | undefined;
+
+    const nav = navigator as Navigator & {
+      getBattery?: () => Promise<{
+        level: number;
+        charging: boolean;
+        addEventListener: (ev: string, fn: () => void) => void;
+        removeEventListener: (ev: string, fn: () => void) => void;
+      }>;
+    };
+
+    if (typeof nav.getBattery === "function") {
+      nav
+        .getBattery()
+        .then((bat) => {
+          if (!mounted) return;
+          const sync = () => {
+            if (!mounted) return;
+            const pct = Math.round(bat.level * 100);
+            setBatteryInfo({ supported: true, levelPct: pct, charging: bat.charging });
+            if (autoGuardEnabled && !bat.charging && pct < enginePolicy.batteryGuardMin && enginePolicy.computeAuthorized) {
+              updateEnginePolicy({ computeAuthorized: false });
+              setGuardTriggeredReason(
+                `Battery ${pct}% on DC power fell below ${enginePolicy.batteryGuardMin}% guard — compute suspended.`
+              );
+            }
+          };
+          sync();
+          bat.addEventListener("levelchange", sync);
+          bat.addEventListener("chargingchange", sync);
+          cleanup = () => {
+            bat.removeEventListener("levelchange", sync);
+            bat.removeEventListener("chargingchange", sync);
+          };
+        })
+        .catch(() => {
+          if (mounted) setBatteryInfo({ supported: false, levelPct: null, charging: true });
+        });
+    }
+
+    return () => {
+      mounted = false;
+      cleanup?.();
+    };
+  }, [autoGuardEnabled, enginePolicy.batteryGuardMin, enginePolicy.computeAuthorized, updateEnginePolicy]);
 
   const applyPreset = (gamingPercent: number, profile: PerformanceProfile) => {
+    setGuardTriggeredReason(null);
     updateEnginePolicy({
       gamingPercent,
       miningPercent: 100 - gamingPercent,
       performanceProfile: profile,
     });
+  };
+
+  const applyScenarioRule = (
+    name: string,
+    patch: Partial<EnginePolicy>
+  ) => {
+    setGuardTriggeredReason(null);
+    updateEnginePolicy(patch);
+    pushNotification("Scenario Rule Applied", `${name} policy activated.`);
+  };
+
+  const simulateGuardBreach = () => {
+    const simulatedBattery = Math.max(10, enginePolicy.batteryGuardMin - 10);
+    updateEnginePolicy({
+      computeAuthorized: false,
+      gamingPercent: 90,
+      miningPercent: 10,
+      performanceProfile: "power_saver",
+    });
+    const msg = `Guard drill triggered at ${simulatedBattery}% battery / ${enginePolicy.thermalLimitC}°C cap — compute workers paused and profile shifted to Power Saver.`;
+    setGuardTriggeredReason(msg);
+    pushNotification("Auto-Guard Engaged", msg);
   };
 
   // Illustrative telemetry derived transparently from current policy
@@ -213,7 +312,7 @@ export function BooksEngineApp() {
           <button
             type="button"
             onClick={() => applyPreset(100, "gaming")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 transition-colors ${
               enginePolicy.gamingPercent === 100
                 ? "bg-blue-600 border-blue-500 text-white"
                 : "bg-slate-950/60 border-slate-700/60 text-slate-300 hover:text-white"
@@ -224,7 +323,7 @@ export function BooksEngineApp() {
           <button
             type="button"
             onClick={() => applyPreset(70, "balanced")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 transition-colors ${
               enginePolicy.gamingPercent === 70
                 ? "bg-blue-600 border-blue-500 text-white"
                 : "bg-slate-950/60 border-slate-700/60 text-slate-300 hover:text-white"
@@ -235,7 +334,7 @@ export function BooksEngineApp() {
           <button
             type="button"
             onClick={() => applyPreset(30, "power_saver")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 transition-colors ${
               enginePolicy.gamingPercent === 30
                 ? "bg-blue-600 border-blue-500 text-white"
                 : "bg-slate-950/60 border-slate-700/60 text-slate-300 hover:text-white"
@@ -243,6 +342,80 @@ export function BooksEngineApp() {
           >
             Idle Compute Priority (30 / 70)
           </button>
+        </div>
+
+        {/* Scenario Automation Presets */}
+        <div className="pt-3 border-t border-slate-700/40 space-y-2.5">
+          <div className="text-xs font-semibold text-slate-200">
+            Scenario Automation Rules (Allocation + Thermal + Compute Gate)
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                applyScenarioRule("Tournament Mode", {
+                  gamingPercent: 95,
+                  performanceProfile: "gaming",
+                  thermalLimitC: 88,
+                  batteryGuardMin: 25,
+                  computeAuthorized: false,
+                })
+              }
+              className="p-3 rounded-xl bg-slate-950/65 hover:bg-blue-600/15 border border-slate-700/60 hover:border-blue-400/40 text-left transition-colors"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                <span>Tournament Mode</span>
+              </div>
+              <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-1">
+                95/5 split · 88°C cap · Compute OFF
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                applyScenarioRule("Night Reader", {
+                  gamingPercent: 80,
+                  performanceProfile: "power_saver",
+                  thermalLimitC: 72,
+                  batteryGuardMin: 40,
+                  computeAuthorized: false,
+                })
+              }
+              className="p-3 rounded-xl bg-slate-950/65 hover:bg-blue-600/15 border border-slate-700/60 hover:border-blue-400/40 text-left transition-colors"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Moon className="w-3.5 h-3.5 text-cyan-300" />
+                <span>Night Reader</span>
+              </div>
+              <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-1">
+                80/20 quiet · 72°C cap · Compute OFF
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                applyScenarioRule("Idle Play-Compute", {
+                  gamingPercent: 20,
+                  performanceProfile: "balanced",
+                  thermalLimitC: 80,
+                  batteryGuardMin: 35,
+                  computeAuthorized: true,
+                })
+              }
+              className="p-3 rounded-xl bg-slate-950/65 hover:bg-blue-600/15 border border-slate-700/60 hover:border-blue-400/40 text-left transition-colors"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Cpu className="w-3.5 h-3.5 text-violet-400" />
+                <span>Idle Play-Compute</span>
+              </div>
+              <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-1">
+                20/80 split · 80°C cap · Compute ON
+              </div>
+            </button>
+          </div>
         </div>
 
         {/* Thermal & Battery Safeguards */}
@@ -283,6 +456,49 @@ export function BooksEngineApp() {
               className="w-full accent-emerald-400"
             />
           </div>
+        </div>
+
+        {/* Auto-Guard Rule Engine */}
+        <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs space-y-0.5">
+              <div className="font-semibold text-white flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Auto-Guard Rule Engine</span>
+              </div>
+              <div className="text-[11px] font-mono tabular-nums text-slate-400">
+                {batteryInfo.supported
+                  ? `Host Battery: ${batteryInfo.levelPct}% (${batteryInfo.charging ? "AC Charging" : "DC Battery"}) · Guard < ${enginePolicy.batteryGuardMin}%`
+                  : `Browser Battery API unavailable on this host · Enforces < ${enginePolicy.batteryGuardMin}% & > ${enginePolicy.thermalLimitC}°C rules on Linux sysfs`}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoGuardEnabled}
+                  onChange={(e) => setAutoGuardEnabled(e.target.checked)}
+                  className="accent-cyan-400"
+                />
+                <span className="whitespace-nowrap">Auto-Suspend Compute</span>
+              </label>
+              <button
+                type="button"
+                onClick={simulateGuardBreach}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-amber-300 whitespace-nowrap shrink-0"
+              >
+                Test Guard Rule
+              </button>
+            </div>
+          </div>
+
+          {guardTriggeredReason && (
+            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-[11px] text-amber-200 flex items-center gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>{guardTriggeredReason}</span>
+            </div>
+          )}
         </div>
       </div>
 

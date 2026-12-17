@@ -10,7 +10,21 @@ export function UniversalSearchModal() {
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matchedModules = MODULE_REGISTRY.filter(
+    const allApps = [
+      ...MODULE_REGISTRY.map((m) => ({
+        id: m.id as "vmware" | typeof m.id,
+        name: m.name,
+        description: m.description,
+        category: m.category,
+      })),
+      {
+        id: "vmware" as const,
+        name: "VMware Workstation",
+        description: "Virtual machine console, UEFI boot shell, .vmx builder & Open VM Tools setup.",
+        category: "Developer Tools",
+      },
+    ];
+    const matchedModules = allApps.filter(
       (m) =>
         !q ||
         m.name.toLowerCase().includes(q) ||
