@@ -25,6 +25,14 @@ import {
 import { INITIAL_EMULATORS } from "../src/data/seedData";
 import { DEV_APP_URL, PUBLISHED_APP_URL } from "../src/utils/ecosystemControl";
 import { buildBooksOsCompleteManual } from "../src/utils/manualExport";
+import {
+  buildAndroidAdbDeployBash,
+  buildAndroidAdbDeployPowerShell,
+  buildAndroidKvmLauncherScript,
+  buildTermuxBooksOsScript,
+  buildWaydroidBooksOsScript,
+  normalizeAndroidDeployOptions,
+} from "../src/data/androidDeploySpec";
 
 function toBase64Url(input: Buffer | string): string {
   return Buffer.from(input)
@@ -452,5 +460,49 @@ describe("Garuda ISO manifest, portable snapshot, and release channel gates", ()
     );
     assert.ok(manifest.packages.includes("open-vm-tools"));
     assert.ok(manifest.packages.includes("xf86-video-vmware"));
+  });
+
+  test("generates sanitized VMware-free Android deploy scripts (ADB, Termux, Waydroid, QEMU/KVM)", () => {
+    const normalized = normalizeAndroidDeployOptions({
+      appUrl: "javascript:alert(1)",
+      androidIsoName: "../../evil.sh",
+      vcpus: 999,
+      memoryMb: 128,
+      adbPort: 80,
+      waydroidImageType: "GAPPS",
+    });
+
+    assert.equal(normalized.appUrl, PUBLISHED_APP_URL);
+    assert.ok(!normalized.androidIsoName.includes(".."));
+    assert.ok(normalized.androidIsoName.endsWith(".iso"));
+    assert.equal(normalized.vcpus, 32);
+    assert.equal(normalized.memoryMb, 1024);
+    assert.equal(normalized.adbPort, 1024);
+    assert.equal(normalized.waydroidImageType, "GAPPS");
+
+    const bashAdb = buildAndroidAdbDeployBash({ appUrl: PUBLISHED_APP_URL });
+    const psAdb = buildAndroidAdbDeployPowerShell({ appUrl: PUBLISHED_APP_URL });
+    const termux = buildTermuxBooksOsScript({ appUrl: PUBLISHED_APP_URL });
+    const waydroid = buildWaydroidBooksOsScript({ waydroidImageType: "GAPPS" });
+    const kvm = buildAndroidKvmLauncherScript({
+      androidIsoName: "bliss-os.iso",
+      vcpus: 4,
+      memoryMb: 4096,
+      adbPort: 5555,
+    });
+
+    assert.ok(bashAdb.includes("adb install -r"));
+    assert.ok(psAdb.includes("Get-FileHash -Algorithm SHA256"));
+    assert.ok(termux.includes("pkg install -y nodejs-lts"));
+    assert.ok(waydroid.includes("waydroid init -s"));
+    assert.ok(kvm.includes("virtio-vga-gl"));
+    assert.ok(kvm.includes("hostfwd=tcp:127.0.0.1:${ADB_PORT}-:5555"));
+    assert.ok(kvm.includes("bliss-os.iso"));
+
+    const tarBytes = buildTarArchive([
+      { name: "deploy_android_adb.sh", content: bashAdb, executable: true },
+      { name: "launch_android_kvm.sh", content: kvm, executable: true },
+    ]);
+    assert.equal(tarBytes.length % 512, 0);
   });
 });

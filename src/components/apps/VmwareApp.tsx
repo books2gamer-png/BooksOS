@@ -13,11 +13,13 @@ import {
   Plus,
   Power,
   RotateCcw,
+  Smartphone,
   Terminal,
   Trash2,
   Upload,
 } from "lucide-react";
 import { useBooksOS } from "../../context/BooksOSContext";
+import { buildAndroidKvmLauncherScript } from "../../data/androidDeploySpec";
 import { sanitizeIsoFilename } from "../../lib/validation";
 
 type VmPowerState = "off" | "booting" | "running" | "suspended";
@@ -313,6 +315,46 @@ export function VmwareApp() {
     pushNotification("VMware .vmx Exported", `Saved ${filename} (${activeVm.firmware.toUpperCase()} · ${activeVm.vcpus} vCPU · ${activeVm.memoryMb} MB).`);
   };
 
+  const handleDownloadKvmScript = () => {
+    const slug = activeVm.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "booksos-vm";
+    const isAndroidVm =
+      activeVm.id === "vm_bliss_android" ||
+      /android|bliss/i.test(activeVm.name) ||
+      /android|bliss/i.test(activeVm.isoFile);
+
+    const script = isAndroidVm
+      ? buildAndroidKvmLauncherScript({
+          androidIsoName: activeVm.isoFile,
+          vcpus: activeVm.vcpus,
+          memoryMb: activeVm.memoryMb,
+          adbPort: 5555,
+        })
+      : [
+          "#!/usr/bin/env bash",
+          "set -euo pipefail",
+          `# BOOKS OS — VMware-Free QEMU/KVM Launcher (${activeVm.name})`,
+          `ISO_PATH="\${1:-./BooksOS-Linux-ISO/out/${sanitizeIsoFilename(activeVm.isoFile)}}"`,
+          `exec qemu-system-x86_64 -enable-kvm -m ${activeVm.memoryMb} -smp ${activeVm.vcpus} -cpu host -vga virtio -display gtk,gl=on -bios /usr/share/edk2/x64/OVMF.4m.fd -cdrom "$ISO_PATH"`,
+          "",
+        ].join("\n");
+
+    const filename = isAndroidVm ? "launch_android_kvm.sh" : `launch-${slug}-kvm.sh`;
+    const blob = new Blob([script], { type: "text/x-shellscript" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+    pushNotification(
+      "VMware-Free KVM Script Exported",
+      `Saved ${filename} (${activeVm.vcpus} vCPU · ${activeVm.memoryMb} MB, no VMware required).`
+    );
+  };
+
   const handleCopyText = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -603,6 +645,25 @@ export function VmwareApp() {
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export .vmx</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadKvmScript}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+              title="Export a free open-source QEMU/KVM launcher script requiring zero VMware"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>VMware-Free KVM (.sh)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openModule("mobile")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-300 whitespace-nowrap shrink-0"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Android Deploy Kit</span>
             </button>
 
             <button

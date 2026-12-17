@@ -18,3 +18,11 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
 5. Open **BOOKS OS** on your phone. Optionally, press your phone's Home button or visit **Settings -> Apps -> Default apps -> Home app** to select **BOOKS OS** as your launcher without modifying Android system firmware.
+
+## Option C — One-Command VMware-Free Deploy Script
+Run directly from `BooksOS-Android-App/` with USB debugging connected (no VMware, no root):
+- **Windows PowerShell**: `.\deploy_android_adb.ps1`
+- **Linux / macOS**: `bash ./deploy_android_adb.sh`
+
+For **Termux (self-hosted on phone)**, **Waydroid (native Linux Android container)**, or **QEMU/KVM (Bliss OS / Android-x86)**, download `booksos-vmware-free-android-kit.tar` inside **BOOKS Mobile → VMware-Free Deploy Kit**.
+
